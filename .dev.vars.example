@@ -1,0 +1,17 @@
+# Copy to .dev.vars for local `wrangler dev` (never commit .dev.vars).
+# In production every value below goes in with: npx wrangler secret put <NAME>
+# Random value generator: node -e "console.log(crypto.randomUUID()+crypto.randomUUID())"
+
+# Option 1: login with a shared token
+APP_ACCESS_TOKEN=REPLACE_WITH_LONG_RANDOM_STRING
+
+# Option 2: "Sign in with Google" (enabled only when all four are set)
+# Google Cloud Console -> APIs & Services -> Credentials -> OAuth client ID (Web application).
+# Authorized redirect URIs: http://localhost:8787/api/auth/google/callback
+#                           https://<your-worker>.workers.dev/api/auth/google/callback
+GOOGLE_CLIENT_ID=REPLACE_ME.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=REPLACE_ME
+# >= 32 random characters; signs the session cookie (HMAC-SHA256). Changing it logs everyone out.
+SESSION_SECRET=REPLACE_WITH_LONG_RANDOM_STRING_AT_LEAST_32_CHARS
+# Comma-separated list of Google accounts allowed into the admin.
+ALLOWED_ADMIN_EMAIL=you@gmail.com

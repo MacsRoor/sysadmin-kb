@@ -1,0 +1,100 @@
+// Small DOM/string helpers shared by all views. Everything that reaches innerHTML goes through esc().
+
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+
+export function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ESCAPES[ch])
+}
+
+export const $ = (selector, root = document) => root.querySelector(selector)
+export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)]
+
+export function debounce(fn, ms) {
+  let timer
+  return (...args) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => fn(...args), ms)
+  }
+}
+
+/** Storage that never throws (private mode, blocked site data). */
+export const store = {
+  get(key, fallback = null, area = localStorage) {
+    try {
+      const raw = area.getItem(key)
+      return raw === null ? fallback : JSON.parse(raw)
+    } catch {
+      return fallback
+    }
+  },
+  set(key, value, area = localStorage) {
+    try {
+      if (value === null || value === undefined) area.removeItem(key)
+      else area.setItem(key, JSON.stringify(value))
+    } catch { /* storage unavailable */ }
+  },
+}
+
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.className = 'offscreen'
+    document.body.append(area)
+    area.select()
+    const okCopy = document.execCommand('copy')
+    area.remove()
+    return okCopy
+  }
+}
+
+let toastTimer
+export function toast(message, kind = 'ok') {
+  const el = $('#toast')
+  el.textContent = message
+  el.dataset.kind = kind
+  el.hidden = false
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { el.hidden = true }, 2200)
+}
+
+export const KIND_LABEL = { article: 'Стаття', cheatsheet: 'Шпаргалка', runbook: 'Runbook' }
+export const KIND_ICON = { article: '¶', cheatsheet: '≡', runbook: '☑' }
+export const SEVERITY_LABEL = { info: 'info', low: 'low', medium: 'medium', high: 'high', critical: 'critical' }
+
+export function severityBadge(severity) {
+  return `<span class="sev sev-${esc(severity)}">${esc(SEVERITY_LABEL[severity] ?? severity)}</span>`
+}
+
+export function kindBadge(kind) {
+  return `<span class="kind kind-${esc(kind)}" title="${esc(KIND_LABEL[kind])}">${esc(KIND_ICON[kind])} ${esc(KIND_LABEL[kind])}</span>`
+}
+
+/** Ukrainian plural: plural(1, ['запис','записи','записів']) -> 'запис', 2 -> 'записи', 5 -> 'записів'. */
+export function plural(n, [one, few, many]) {
+  const mod10 = n % 10
+  const mod100 = n % 100
+  if (mod10 === 1 && mod100 !== 11) return one
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few
+  return many
+}
+
+export function formatDate(iso) {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('uk-UA', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+/** Transliterates Ukrainian to a URL slug (КМУ 2010 rules, simplified). */
+const TRANSLIT = {
+  а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 'ie', ж: 'zh', з: 'z', и: 'y', і: 'i', ї: 'i', й: 'i',
+  к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts',
+  ч: 'ch', ш: 'sh', щ: 'shch', ь: '', ю: 'iu', я: 'ia', ы: 'y', э: 'e', ё: 'io', ъ: '',
+}
+export function slugify(text) {
+  return String(text).toLowerCase().split('').map((ch) => TRANSLIT[ch] ?? ch).join('')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80)
+}

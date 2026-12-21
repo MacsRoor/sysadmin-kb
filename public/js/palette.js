@@ -1,0 +1,95 @@
+// Ctrl+K command palette: instant FTS search + quick commands, fully keyboard-driven.
+import { api } from './api.js'
+import { isAdmin } from './auth-state.js'
+import { $, debounce, esc, KIND_ICON } from './dom.js'
+
+const COMMANDS = [
+  { title: 'Усі runbook\'и (за критичністю)', hint: 'g r', href: '#/?kind=runbook&sort=severity', keys: 'runbook інцидент incident' },
+  { title: 'Калькулятор chmod', hint: 'інструмент', href: '#/tools/chmod', keys: 'chmod права permissions rwx' },
+  { title: 'Калькулятор підмереж CIDR', hint: 'інструмент', href: '#/tools/cidr', keys: 'cidr subnet підмережа маска ip' },
+  { title: 'Конструктор cron', hint: 'інструмент', href: '#/tools/cron', keys: 'cron crontab розклад таймер' },
+  { title: 'Адмінка: новий запис', hint: 'g a', href: '#/admin/new', keys: 'admin адмін новий створити', adminOnly: true },
+  { title: 'Головна', hint: 'g h', href: '#/', keys: 'home головна база' },
+]
+
+let dialog
+let input
+let list
+let items = []
+let selected = 0
+let searchId = 0
+
+function render(groups) {
+  items = groups.flatMap((g) => g.items)
+  selected = Math.min(selected, Math.max(items.length - 1, 0))
+  let index = -1
+  list.innerHTML = groups.filter((g) => g.items.length).map((g) => `
+    <li class="p-group" role="presentation">${esc(g.title)}</li>
+    ${g.items.map((item) => {
+      index += 1
+      return `<li role="option" data-index="${index}" aria-selected="${index === selected}">
+        <span>${esc(item.icon ?? '›')}</span><span class="p-title">${esc(item.title)}</span><span class="p-hint">${esc(item.hint ?? '')}</span></li>`
+    }).join('')}`).join('') || '<li class="p-group">Нічого не знайдено</li>'
+}
+
+function matchCommands(text) {
+  const needle = text.trim().toLowerCase()
+  return COMMANDS.filter((c) => (!c.adminOnly || isAdmin()) && (!needle || `${c.title} ${c.keys}`.toLowerCase().includes(needle)))
+}
+
+const search = debounce(async (text) => {
+  const id = ++searchId
+  const commands = { title: 'Команди', items: matchCommands(text) }
+  if (!text.trim()) { render([commands]); return }
+  try {
+    const result = await api.list({ q: text, limit: 8 })
+    if (id !== searchId) return   // a newer query is in flight; drop this stale response
+    const entries = result.data.map((e) => ({ title: e.title, hint: e.severity === 'info' ? e.kind : `${e.kind} · ${e.severity}`, icon: KIND_ICON[e.kind], href: `#/e/${e.slug}` }))
+    render([{ title: 'Записи', items: entries }, commands])
+  } catch {
+    if (id === searchId) render([commands])
+  }
+}, 140)
+
+function choose(index) {
+  const item = items[index]
+  if (!item) return
+  dialog.close()
+  location.hash = item.href
+}
+
+function highlightSelected() {
+  list.querySelectorAll('[role="option"]').forEach((li) => {
+    const on = Number(li.dataset.index) === selected
+    li.setAttribute('aria-selected', String(on))
+    if (on) li.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+export function openPalette(initial = '') {
+  if (dialog.open) { input.select(); return }
+  input.value = initial
+  selected = 0
+  render([{ title: 'Команди', items: matchCommands('') }])
+  dialog.showModal()
+  input.focus()
+  if (initial) search(initial)
+}
+
+export function initPalette() {
+  dialog = $('#palette')
+  input = $('#palette-input')
+  list = $('#palette-results')
+  input.addEventListener('input', () => { selected = 0; search(input.value) })
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown') { event.preventDefault(); selected = Math.min(selected + 1, items.length - 1); highlightSelected() }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); selected = Math.max(selected - 1, 0); highlightSelected() }
+    else if (event.key === 'Enter') { event.preventDefault(); choose(selected) }
+    else if (event.key === 'Escape') { event.preventDefault(); dialog.close() }   // search inputs would only clear on Esc
+  })
+  list.addEventListener('click', (event) => {
+    const option = event.target.closest('[role="option"]')
+    if (option) choose(Number(option.dataset.index))
+  })
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close() })
+}

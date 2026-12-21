@@ -1,0 +1,7 @@
+[
+  { "id": "linux", "title": "Linux & Systemd", "description": "Сервіси, журнали, диски, продуктивність", "icon": "λ", "sort_order": 1 },
+  { "id": "network", "title": "Мережі, DNS, nftables", "description": "Маршрути, сокети, DNS, firewall", "icon": "⇄", "sort_order": 2 },
+  { "id": "docker", "title": "Docker & Контейнери", "description": "Образи, Compose, діагностика контейнерів", "icon": "▣", "sort_order": 3 },
+  { "id": "security", "title": "Безпека та SSH", "description": "Hardening, ключі, TLS, захист від брутфорсу", "icon": "⛨", "sort_order": 4 },
+  { "id": "troubleshooting", "title": "Troubleshooting & Runbooks", "description": "Покрокові дії під час інцидентів", "icon": "⚑", "sort_order": 5 }
+]

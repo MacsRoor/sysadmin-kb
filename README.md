@@ -1,0 +1,108 @@
+# Опорник — база знань сисадміна
+
+Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
+runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
+
+**v0.1.0** · прод: https://sysadmin-kb.maxim-dud-17-39.workers.dev
+
+## Можливості
+
+- Розділи: Linux & Systemd, Мережі/DNS/nftables, Docker, Безпека/SSH, Troubleshooting & Runbooks.
+- Миттєвий повнотекстовий пошук (SQLite FTS5, кирилиця + латиниця), фільтри за типом, критичністю, тегом і розділом.
+- Палітра `Ctrl+K` / `/`, навігація з клавіатури (`g h`, `g r`, `g t`, `j`/`k`, `c`, `?`).
+- Підсвітка коду, копіювання в один клік, перенос довгих рядків.
+- Інтерактивні runbook'и: галочки з часом, прогрес, таймер інциденту, звіт для тікета.
+- Клієнтські міні-інструменти (0 навантаження на Worker): `chmod`, CIDR/підмережі, конструктор `cron`.
+- Адмінка (CRUD записів, редактор із превʼю): вхід через **Google OAuth2** або **токен**; для гостей
+  усі адмін-елементи приховані.
+
+## Стек
+
+| Шар | Технологія |
+|---|---|
+| Бекенд | Cloudflare Workers, TypeScript, [Hono](https://hono.dev), zod |
+| База даних | Cloudflare D1 (SQLite) + FTS5 |
+| Фронтенд | Статичні HTML/CSS/ES-модулі без збірки, Workers Static Assets |
+| Авторизація | Bearer-токен або Google OAuth2 (PKCE + state) → HMAC-SHA256 cookie-сесія (Web Crypto) |
+| Тести | Vitest + `getPlatformProxy` (справжня локальна D1) |
+
+Ліміти Free: статика не витрачає квоту Worker'а (`run_worker_first: ["/api/*"]`); пагінація `LIMIT n+1`
+без `COUNT(*)`; FTS замість `LIKE '%…%'`; edge-кеш публічних GET (на власному домені); rate limit
+120 запитів/хв (публічне API) і 30 запитів/хв (адмінка) з однієї IP.
+
+## Структура
+
+```
+migrations/0001_initial.sql   схема D1: sections, entries, tags, entry_tags, runbook_steps, entries_fts
+seed/content/*.md             стартовий контент (Markdown + frontmatter)
+seed/build.mjs                генератор seed.sql (ідемпотентний INSERT OR IGNORE)
+seed.sql                      згенерований сід (не редагувати вручну)
+src/
+  index.ts                    Hono-застосунок, підключення маршрутів і middleware
+  routes/public.ts            GET /api/meta, /api/entries, /api/entries/:slug (+ edge-кеш)
+  routes/admin.ts             POST/PUT/DELETE /api/admin/entries
+  auth/google.ts              /api/auth/google, /callback, /me, /status, /logout
+  auth/session.ts             підпис/перевірка cookie-сесії (HMAC-SHA256)
+  middleware/auth.ts          requireAdmin (токен або сесія + CSRF-перевірка Origin), rate limit
+  db/entries.ts, db/search.ts репозиторій D1 і безпечний FTS5-запит
+  schemas.ts                  zod-схеми запитів
+public/
+  index.html, css/app.css     оболонка і стилі (темна/світла тема)
+  js/main.js                  роутер, гарячі клавіші, копіювання
+  js/auth-state.js            стан авторизації (показ/приховування адмін-елементів)
+  js/views/*.js               сторінки: home, entry, runbook, tools, admin
+  js/tools/*.js               логіка chmod / CIDR / cron
+  _headers                    CSP і кешування статики
+tests/                        81 тест: API, адмінка, OAuth, клієнтська логіка
+wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
+```
+
+## Секрети
+
+Шаблон — [`.dev.vars.example`](.dev.vars.example). Локально скопіюйте його в `.dev.vars` (файл у `.gitignore`).
+У продакшені кожен секрет задається через `npx wrangler secret put <NAME>`.
+
+| Змінна | Призначення |
+|---|---|
+| `APP_ACCESS_TOKEN` | Вхід в адмінку токеном (довгий випадковий рядок) |
+| `GOOGLE_CLIENT_ID` | OAuth-клієнт Google (тип Web application) |
+| `GOOGLE_CLIENT_SECRET` | Секрет OAuth-клієнта Google |
+| `SESSION_SECRET` | ≥ 32 випадкових символи для підпису cookie; зміна = вихід усіх сесій |
+| `ALLOWED_ADMIN_EMAIL` | Дозволені Google-адреси через `,` або `;` |
+
+Google-вхід вмикається, лише коли задані всі чотири Google-змінні. Redirect URI в Google Cloud Console:
+`https://<worker>.workers.dev/api/auth/google/callback` і `http://localhost:8787/api/auth/google/callback`.
+
+Згенерувати випадкове значення: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
+
+## Локальний запуск
+
+```bash
+npm install
+cp .dev.vars.example .dev.vars      # заповніть значення
+npm run db:migrate:local            # схема в локальну D1
+npm run db:seed:local               # стартовий контент
+npm run dev                         # http://localhost:8787
+```
+
+Перевірки: `npm run typecheck`, `npm test`, `npm run coverage`.
+Після зміни `seed/content/*.md` — `npm run seed:build`.
+
+## Деплой
+
+Один раз:
+
+```bash
+npx wrangler login
+npx wrangler d1 create sysadmin-kb          # вставте database_id у wrangler.jsonc
+npm run db:migrate:remote
+npm run db:seed:remote
+npx wrangler secret put APP_ACCESS_TOKEN    # і решта секретів з таблиці вище
+```
+
+Кожен реліз:
+
+```bash
+npm run typecheck && npm test
+npx wrangler deploy
+```

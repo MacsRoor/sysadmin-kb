@@ -1,0 +1,198 @@
+// App shell: hash router, sidebar, theme, global shortcuts and copy buttons.
+import { api } from './api.js'
+import { checkAuth } from './auth-state.js'
+import { $, $$, copyText, esc, store, toast } from './dom.js'
+import { initPalette, openPalette } from './palette.js'
+import { renderAdmin } from './views/admin.js'
+import { renderEntry } from './views/entry.js'
+import { renderHome } from './views/home.js'
+import { renderTools } from './views/tools.js'
+
+const main = $('#main')
+let cleanup = null
+let metaPromise = null
+
+export const ctx = {
+  meta(fresh = false) {
+    if (!metaPromise || fresh) metaPromise = api.meta({ fresh }).catch((error) => { metaPromise = null; throw error })
+    return metaPromise
+  },
+  navigate(hash) { location.hash = hash },
+  async refreshSidebar() { await renderSidebar(true) },
+}
+
+const ROUTES = [
+  [/^\/$/, (m, q) => renderHome(main, q, ctx)],
+  [/^\/e\/([a-z0-9-]+)$/, (m, q) => renderEntry(main, m[1], q, ctx)],
+  [/^\/tools(?:\/(chmod|cidr|cron))?$/, (m) => renderTools(main, m[1] ?? 'chmod')],
+  [/^\/admin(?:\/(new|edit)(?:\/([a-z0-9-]+))?)?$/, (m, q) => renderAdmin(main, { mode: m[1] ?? 'list', slug: m[2], query: q }, ctx)],
+]
+
+function parseHash() {
+  const raw = location.hash.replace(/^#/, '') || '/'
+  const [path, search = ''] = raw.split('?')
+  return { path: path || '/', query: new URLSearchParams(search) }
+}
+
+function markNav(path, query) {
+  const section = path === '/' && query.get('kind') === 'runbook' ? 'runbooks' : path.startsWith('/tools') ? 'tools' : path.startsWith('/admin') ? 'admin' : path === '/' ? 'home' : ''
+  $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === section))
+  $$('.side-list a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === location.hash))
+}
+
+let routeController = null
+let lastPath = null
+
+function closeMenu() {
+  $('#main-nav').classList.remove('open')
+  $('#menu-toggle').setAttribute('aria-expanded', 'false')
+}
+
+function initMenu() {
+  const toggle = $('#menu-toggle')
+  toggle.addEventListener('click', (event) => {
+    event.stopPropagation()
+    const open = $('#main-nav').classList.toggle('open')
+    toggle.setAttribute('aria-expanded', String(open))
+  })
+  document.addEventListener('click', (event) => { if (!event.target.closest('#main-nav')) closeMenu() })
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeMenu() })
+}
+
+/** Each navigation gets its own AbortSignal; views bail out after an await if it fired. */
+async function route() {
+  if (typeof cleanup === 'function') cleanup()
+  cleanup = null
+  routeController?.abort()
+  routeController = new AbortController()
+  const { signal } = routeController
+  ctx.signal = signal
+  const { path, query } = parseHash()
+  closeMenu()
+  if (path !== lastPath) window.scrollTo(0, 0) // new page starts at the top; filter tweaks keep position
+  lastPath = path
+  markNav(path, query)
+  const found = ROUTES.map(([re, view]) => [path.match(re), view]).find(([m]) => m)
+  if (!found) {
+    main.innerHTML = '<div class="empty"><b>404</b>Такої сторінки немає. <a href="#/">На головну</a></div>'
+    return
+  }
+  try {
+    const result = await found[1](found[0], query)
+    if (signal.aborted) { if (typeof result === 'function') result(); return }
+    cleanup = result
+  } catch (error) {
+    if (!signal.aborted) main.innerHTML = `<div class="empty"><b>ERR</b>${esc(error.message)}</div>`
+  }
+}
+
+async function renderSidebar(fresh = false) {
+  const side = $('#sidebar')
+  try {
+    const [meta, incidents] = await Promise.all([
+      ctx.meta(fresh),
+      api.list({ kind: 'runbook', sort: 'severity', limit: 8 }, { fresh }),
+    ])
+    side.innerHTML = `
+      <div class="side-title">Розділи</div>
+      <ul class="side-list">
+        ${meta.sections.map((s) => `<li><a href="#/?section=${esc(s.id)}"><span class="side-icon">${esc(s.icon)}</span>${esc(s.title)}<span class="side-count">${s.count}</span></a></li>`).join('')}
+      </ul>
+      <div class="side-title">Інцидент? Почни тут</div>
+      <ul class="side-list">
+        ${incidents.data.map((e) => `<li><a class="side-incident" href="#/e/${esc(e.slug)}"><span class="side-icon">☑</span>${esc(e.title)}</a></li>`).join('')}
+      </ul>
+      <div class="side-title">Інструменти</div>
+      <ul class="side-list">
+        <li><a href="#/tools/chmod"><span class="side-icon">rwx</span>chmod</a></li>
+        <li><a href="#/tools/cidr"><span class="side-icon">/24</span>CIDR / підмережі</a></li>
+        <li><a href="#/tools/cron"><span class="side-icon">*/5</span>cron</a></li>
+      </ul>`
+    markNav(parseHash().path, parseHash().query)
+  } catch {
+    side.innerHTML = '<p class="muted">Не вдалося завантажити розділи.</p>'
+  }
+}
+
+function initTheme() {
+  const apply = (theme) => {
+    document.documentElement.dataset.theme = theme
+    $('#theme-toggle').setAttribute('aria-pressed', String(theme === 'light'))
+    $('meta[name="theme-color"]').setAttribute('content', theme === 'light' ? '#f3f5f2' : '#0b0f10')
+  }
+  apply(store.get('kb.theme', 'dark'))
+  $('#theme-toggle').addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+    apply(next)
+    store.set('kb.theme', next)
+  })
+}
+
+function isTyping(target) {
+  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+}
+
+function moveCardSelection(delta) {
+  const cards = $$('.card')
+  if (!cards.length) return
+  const current = cards.indexOf(document.activeElement)
+  const next = cards[Math.max(0, Math.min(cards.length - 1, current === -1 ? 0 : current + delta))]
+  next.focus()
+  next.scrollIntoView({ block: 'nearest' })
+}
+
+function initShortcuts() {
+  let pendingG = false
+  document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault()
+      openPalette()
+      return
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target) || document.querySelector('dialog[open]')) return
+    if (pendingG) {
+      pendingG = false
+      const target = { h: '#/', r: '#/?kind=runbook&sort=severity', t: '#/tools', a: '#/admin' }[event.key]
+      if (target) { event.preventDefault(); location.hash = target }
+      return
+    }
+    if (event.key === '/') { event.preventDefault(); openPalette() }
+    else if (event.key === '?') { event.preventDefault(); $('#help').showModal() }
+    else if (event.key === 'g') { pendingG = true; setTimeout(() => { pendingG = false }, 1200) }
+    else if (event.key === 'j') moveCardSelection(1)
+    else if (event.key === 'k') moveCardSelection(-1)
+    else if (event.key === 'c') $('.code [data-copy]')?.click()
+  })
+}
+
+function initCopyButtons() {
+  document.addEventListener('click', async (event) => {
+    const wrapButton = event.target.closest('[data-wrap]')
+    if (wrapButton) {
+      const on = wrapButton.closest('.code').classList.toggle('wrap')
+      wrapButton.setAttribute('aria-pressed', String(on))
+      return
+    }
+    const button = event.target.closest('[data-copy]')
+    if (!button) return
+    const code = button.closest('.code')?.querySelector('pre code')?.textContent ?? ''
+    const copied = await copyText(code)
+    button.textContent = copied ? 'скопійовано ✓' : 'не вдалося'
+    button.classList.toggle('done', copied)
+    if (copied) toast('Скопійовано ✓')
+    else toast('Не вдалося скопіювати — виділіть текст вручну', 'error')
+    setTimeout(() => { button.textContent = 'копіювати'; button.classList.remove('done') }, 1600)
+  })
+}
+
+initTheme()
+initMenu()
+initShortcuts()
+initCopyButtons()
+initPalette(ctx)
+$('#open-palette').addEventListener('click', () => openPalette())
+$('#help-open').addEventListener('click', () => $('#help').showModal())
+window.addEventListener('hashchange', () => { route(); main.focus({ preventScroll: true }) })
+checkAuth() // silent: reveals admin-only controls only if a valid session/token exists
+renderSidebar()
+route()

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="uk" data-theme="dark" data-admin="false">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0b0f10">
+  <meta name="description" content="Опорник — база знань сисадміна: шпаргалки, конфіги та інтерактивні runbook'и для інцидентів.">
+  <title>Опорник — база знань сисадміна</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">До вмісту</a>
+  <header class="topbar">
+    <a class="brand" href="#/" aria-label="Опорник — на головну">
+      <span class="brand-user">root@опорник</span><span class="brand-sep">:</span><span class="brand-path">~/kb</span><span class="brand-hash">#</span><span class="cursor" aria-hidden="true">_</span>
+    </a>
+    <button class="search-trigger" id="open-palette" type="button" aria-haspopup="dialog">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <span class="search-text">Пошук команди, сервісу, помилки…</span><span class="search-text-short">Пошук</span>
+      <kbd>Ctrl K</kbd>
+    </button>
+    <button class="icon-btn menu-toggle" id="menu-toggle" type="button" aria-label="Меню" aria-expanded="false" aria-controls="main-nav">☰</button>
+    <nav class="nav" id="main-nav" aria-label="Основна навігація">
+      <a href="#/" data-nav="home">База</a>
+      <a href="#/?kind=runbook&amp;sort=severity" data-nav="runbooks">Runbooks</a>
+      <a href="#/tools" data-nav="tools">Інструменти</a>
+      <a href="#/admin" data-nav="admin" data-admin-only>Адмін</a>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Світла/темна тема" aria-label="Світла тема" aria-pressed="false" data-label="Світла тема">◐</button>
+      <button class="icon-btn" id="help-open" type="button" title="Гарячі клавіші (?)" aria-label="Гарячі клавіші" data-label="Гарячі клавіші">?</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" id="sidebar" aria-label="Розділи"></aside>
+    <main id="main" tabindex="-1"></main>
+  </div>
+
+  <footer class="footer">
+    <span>опорник · база знань сисадміна</span>
+    <span class="muted">Перевіряйте команди перед запуском у продакшені.</span>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <button class="rb-pill" id="rb-pill" type="button" hidden aria-label="Повернутися до чекліста"></button>
+
+  <dialog class="palette" id="palette" aria-label="Швидкий пошук">
+    <div class="palette-input">
+      <span aria-hidden="true">›</span>
+      <input id="palette-input" type="search" placeholder="nginx 502, docker, chmod, dns…" autocomplete="off" spellcheck="false" aria-controls="palette-results">
+      <kbd>Esc</kbd>
+    </div>
+    <ul class="palette-results" id="palette-results" role="listbox"></ul>
+    <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> вибір</span><span><kbd>Enter</kbd> відкрити</span><span><kbd>Esc</kbd> закрити</span></div>
+  </dialog>
+
+  <dialog class="help" id="help" aria-labelledby="help-title">
+    <h2 id="help-title">Гарячі клавіші</h2>
+    <dl class="shortcuts">
+      <dt><kbd>Ctrl</kbd> <kbd>K</kbd> або <kbd>/</kbd></dt><dd>миттєвий пошук</dd>
+      <dt><kbd>g</kbd> <kbd>h</kbd></dt><dd>головна</dd>
+      <dt><kbd>g</kbd> <kbd>r</kbd></dt><dd>усі runbook'и</dd>
+      <dt><kbd>g</kbd> <kbd>t</kbd></dt><dd>інструменти</dd>
+      <dt data-admin-only><kbd>g</kbd> <kbd>a</kbd></dt><dd data-admin-only>адмінка</dd>
+      <dt><kbd>j</kbd> / <kbd>k</kbd></dt><dd>наступна / попередня картка</dd>
+      <dt><kbd>c</kbd></dt><dd>копіювати перший блок коду на сторінці</dd>
+      <dt><kbd>?</kbd></dt><dd>ця підказка</dd>
+    </dl>
+    <form method="dialog"><button class="btn">Зрозуміло</button></form>
+  </dialog>
+</body>
+</html>

@@ -94,19 +94,22 @@ async function renderSidebar(fresh = false) {
       api.list({ kind: 'runbook', sort: 'severity', limit: 8 }, { fresh }),
     ])
     side.innerHTML = `
+      <ul class="side-list">
+        <li><a href="#/">Усі записи<span class="side-count">${meta.sections.reduce((n, s) => n + s.count, 0)}</span></a></li>
+      </ul>
       <div class="side-title">Розділи</div>
       <ul class="side-list">
-        ${meta.sections.map((s) => `<li><a href="#/?section=${esc(s.id)}"><span class="side-icon">${esc(s.icon)}</span>${esc(s.title)}<span class="side-count">${s.count}</span></a></li>`).join('')}
+        ${meta.sections.map((s) => `<li><a href="#/?section=${esc(s.id)}">${esc(s.title)}<span class="side-count">${s.count}</span></a></li>`).join('')}
       </ul>
-      <div class="side-title">Інцидент? Почни тут</div>
+      <div class="side-title">Runbooks</div>
       <ul class="side-list">
-        ${incidents.data.map((e) => `<li><a class="side-incident" href="#/e/${esc(e.slug)}"><span class="side-icon">☑</span>${esc(e.title)}</a></li>`).join('')}
+        ${incidents.data.map((e) => `<li><a class="side-incident" href="#/e/${esc(e.slug)}" title="${esc(e.title)}"><span class="sev-dot sev-${esc(e.severity)}" aria-hidden="true"></span><span class="side-text">${esc(e.title)}</span></a></li>`).join('')}
       </ul>
       <div class="side-title">Інструменти</div>
       <ul class="side-list">
-        <li><a href="#/tools/chmod"><span class="side-icon">rwx</span>chmod</a></li>
-        <li><a href="#/tools/cidr"><span class="side-icon">/24</span>CIDR / підмережі</a></li>
-        <li><a href="#/tools/cron"><span class="side-icon">*/5</span>cron</a></li>
+        <li><a href="#/tools/chmod">chmod</a></li>
+        <li><a href="#/tools/cidr">CIDR і підмережі</a></li>
+        <li><a href="#/tools/cron">cron</a></li>
       </ul>`
     markNav(parseHash().path, parseHash().query)
   } catch {
@@ -114,17 +117,24 @@ async function renderSidebar(fresh = false) {
   }
 }
 
+/** Light by default; follows the OS until the visitor picks a theme explicitly. */
 function initTheme() {
-  const apply = (theme) => {
-    document.documentElement.dataset.theme = theme
-    $('#theme-toggle').setAttribute('aria-pressed', String(theme === 'light'))
-    $('meta[name="theme-color"]').setAttribute('content', theme === 'light' ? '#f3f5f2' : '#0b0f10')
+  const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)')
+  const effective = () => document.documentElement.dataset.theme ?? (systemDark?.matches ? 'dark' : 'light')
+  const paint = () => {
+    const dark = effective() === 'dark'
+    $('#theme-toggle').setAttribute('aria-pressed', String(dark))
+    $('meta[name="theme-color"]').setAttribute('content', dark ? '#0e0f11' : '#ffffff')
   }
-  apply(store.get('kb.theme', 'dark'))
+  const saved = store.get('kb.theme', null)
+  if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved
+  paint()
+  systemDark?.addEventListener?.('change', paint)
   $('#theme-toggle').addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
-    apply(next)
+    const next = effective() === 'dark' ? 'light' : 'dark'
+    document.documentElement.dataset.theme = next
     store.set('kb.theme', next)
+    paint()
   })
 }
 
@@ -133,7 +143,7 @@ function isTyping(target) {
 }
 
 function moveCardSelection(delta) {
-  const cards = $$('.card')
+  const cards = $$('.entry-item')
   if (!cards.length) return
   const current = cards.indexOf(document.activeElement)
   const next = cards[Math.max(0, Math.min(cards.length - 1, current === -1 ? 0 : current + delta))]

@@ -1,7 +1,7 @@
 // Ctrl+K command palette: instant FTS search + quick commands, fully keyboard-driven.
 import { api } from './api.js'
 import { isAdmin } from './auth-state.js'
-import { $, debounce, esc, KIND_ICON } from './dom.js'
+import { $, debounce, esc, KIND_LABEL, SEVERITY_LABEL } from './dom.js'
 
 const COMMANDS = [
   { title: 'Усі runbook\'и (за критичністю)', hint: 'g r', href: '#/?kind=runbook&sort=severity', keys: 'runbook інцидент incident' },
@@ -28,7 +28,7 @@ function render(groups) {
     ${g.items.map((item) => {
       index += 1
       return `<li role="option" data-index="${index}" aria-selected="${index === selected}">
-        <span>${esc(item.icon ?? '›')}</span><span class="p-title">${esc(item.title)}</span><span class="p-hint">${esc(item.hint ?? '')}</span></li>`
+        <span aria-hidden="true">${esc(item.icon ?? '')}</span><span class="p-title">${esc(item.title)}</span><span class="p-hint">${esc(item.hint ?? '')}</span></li>`
     }).join('')}`).join('') || '<li class="p-group">Нічого не знайдено</li>'
 }
 
@@ -44,8 +44,10 @@ const search = debounce(async (text) => {
   try {
     const result = await api.list({ q: text, limit: 8 })
     if (id !== searchId) return   // a newer query is in flight; drop this stale response
-    const entries = result.data.map((e) => ({ title: e.title, hint: e.severity === 'info' ? e.kind : `${e.kind} · ${e.severity}`, icon: KIND_ICON[e.kind], href: `#/e/${e.slug}` }))
-    render([{ title: 'Записи', items: entries }, commands])
+    const entries = result.data.map((e) => ({ title: e.title, hint: [KIND_LABEL[e.kind], e.severity === 'info' ? '' : SEVERITY_LABEL[e.severity]].filter(Boolean).join(' · '), href: `#/e/${e.slug}` }))
+    // Last resort: open the library filtered by this query (the header search is the only search UI).
+    const all = { title: `Показати всі результати для «${text.trim()}»`, hint: '', icon: '↵', href: `#/?q=${encodeURIComponent(text.trim())}` }
+    render([{ title: 'Записи', items: entries }, { title: 'Пошук', items: [all] }, commands])
   } catch {
     if (id === searchId) render([commands])
   }

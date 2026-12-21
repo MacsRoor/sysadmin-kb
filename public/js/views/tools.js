@@ -5,7 +5,7 @@ import { BITS, SPECIAL, WHO, parseOctal, toChmodSymbolic, toOctal, toSymbolic, t
 import { parseCidr, splitSubnet } from '../tools/cidr.js'
 import { PRESETS, describeCron, nextRuns } from '../tools/cron.js'
 
-const TABS = [['chmod', 'rwx  chmod'], ['cidr', '/24  CIDR'], ['cron', '*/5  cron']]
+const TABS = [['chmod', 'chmod'], ['cidr', 'CIDR і підмережі'], ['cron', 'cron']]
 const WHO_LABEL = { owner: 'власник (u)', group: 'група (g)', other: 'інші (o)' }
 
 function chmodTool(host) {
@@ -150,7 +150,7 @@ function cronTool(host) {
 const TOOLS = { chmod: chmodTool, cidr: cidrTool, cron: cronTool }
 
 export function renderTools(main, active) {
-  main.innerHTML = `<div class="crumbs"><a href="#/">~/kb</a> / tools</div>
+  main.innerHTML = `<div class="page-head"><h1>Інструменти</h1></div>
     <div class="tabs" role="tablist">${TABS.map(([id, label]) => `<a class="chip" role="tab" href="#/tools/${id}" aria-pressed="${id === active}" aria-selected="${id === active}">${esc(label)}</a>`).join('')}</div>
     <div id="tool-host"></div>`
   TOOLS[active]($('#tool-host', main))

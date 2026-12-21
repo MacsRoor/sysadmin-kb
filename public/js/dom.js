@@ -64,14 +64,16 @@ export function toast(message, kind = 'ok') {
 
 export const KIND_LABEL = { article: 'Стаття', cheatsheet: 'Шпаргалка', runbook: 'Runbook' }
 export const KIND_ICON = { article: '¶', cheatsheet: '≡', runbook: '☑' }
-export const SEVERITY_LABEL = { info: 'info', low: 'low', medium: 'medium', high: 'high', critical: 'critical' }
+export const SEVERITY_LABEL = { info: 'Info', low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' }
+export const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info']
 
+/** Compact severity: a small coloured dot + neutral text (colour never carries the meaning alone). */
 export function severityBadge(severity) {
-  return `<span class="sev sev-${esc(severity)}">${esc(SEVERITY_LABEL[severity] ?? severity)}</span>`
+  return `<span class="sev sev-${esc(severity)}"><span class="sev-dot" aria-hidden="true"></span>${esc(SEVERITY_LABEL[severity] ?? severity)}</span>`
 }
 
 export function kindBadge(kind) {
-  return `<span class="kind kind-${esc(kind)}" title="${esc(KIND_LABEL[kind])}">${esc(KIND_ICON[kind])} ${esc(KIND_LABEL[kind])}</span>`
+  return `<span class="kind kind-${esc(kind)}">${esc(KIND_LABEL[kind] ?? kind)}</span>`
 }
 
 /** Ukrainian plural: plural(1, ['запис','записи','записів']) -> 'запис', 2 -> 'записи', 5 -> 'записів'. */
@@ -86,6 +88,12 @@ export function plural(n, [one, few, many]) {
 export function formatDate(iso) {
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('uk-UA', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+/** Dense date for list rows, e.g. "21.12.26". */
+export function formatDateShort(iso) {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', year: '2-digit' })
 }
 
 /** Transliterates Ukrainian to a URL slug (КМУ 2010 rules, simplified). */

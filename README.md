@@ -3,7 +3,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v0.2.0** · прод: https://sysadmin-kb.maxim-dud-17-39.workers.dev
+**v0.2.1** · прод: https://sysadmin-kb.maxim-dud-17-39.workers.dev
 
 ## Можливості
 
@@ -63,7 +63,7 @@ public/
   js/tools/*.js               логіка chmod / CIDR / cron
   _headers                    CSP, Referrer/Permissions-Policy; CSS/JS з `max-age=0, must-revalidate`
                               (після деплою відвідувачі одразу отримують нові стилі; запити статики квоту не витрачають)
-tests/                        115 тестів: API, мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, клієнтська логіка
+tests/                        116 тестів: API, мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 

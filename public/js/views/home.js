@@ -9,6 +9,8 @@ import { openTagPopover } from './tag-popover.js'
 const PAGE_SIZE = 25
 // After a tag change re-renders the page, put keyboard focus back on the «Теги» button.
 let refocusTagsButton = false
+// The filter bar scrolls sideways on phones; keep its position across the re-render a filter change causes.
+let filterBarScroll = null
 const FILTER_KEYS = ['q', 'section', 'tag', 'kind', 'severity', 'sort']
 const VIEW_KEY = 'kb.view'
 const SORTS = [['recent', 'Нові спершу'], ['severity', 'За критичністю'], ['title', 'За назвою']]
@@ -151,7 +153,10 @@ export async function renderHome(main, query, ctx) {
     $('#result-label', main).textContent = `${count}${result.meta.hasMore ? '+' : ''} ${plural(count, ['запис', 'записи', 'записів'])}`
   }
 
-  const apply = (patch) => ctx.navigate(toHash({ ...state, ...patch }))
+  const apply = (patch) => {
+    filterBarScroll = $('.filterbar', main)?.scrollLeft ?? null
+    ctx.navigate(toHash({ ...state, ...patch }))
+  }
   const showError = (error) => {
     $('#entries', main).innerHTML = ''
     const empty = $('#empty', main)
@@ -166,6 +171,8 @@ export async function renderHome(main, query, ctx) {
   })
   // ---- tags: popover, removable chips, click-to-filter on rows ----
   let popover = null
+  let pendingTags = null // selection inside an open (or just-closed, not yet applied) popover
+  const baseTags = () => pendingTags ?? activeTags
   const tagsBtn = $('#tags-btn', main)
   const applyTags = (tags, { refocus = false } = {}) => {
     refocusTagsButton = refocus
@@ -177,7 +184,7 @@ export async function renderHome(main, query, ctx) {
       anchor: tagsBtn,
       allTags: meta.tags,
       selected: activeTags,
-      onChange: (tags) => { $('.fb-tags-label', tagsBtn).textContent = tagsLabel(tags.length) },
+      onChange: (tags) => { pendingTags = tags; $('.fb-tags-label', tagsBtn).textContent = tagsLabel(tags.length) },
       onApply: (tags) => applyTags(tags, { refocus: true }),
       onClose: () => { popover = null }, // also fires when it closes itself (outside click / Esc / Tab)
     })
@@ -187,14 +194,15 @@ export async function renderHome(main, query, ctx) {
     const tagEl = event.target.closest('.ei-tag')
     if (!tagEl) return
     event.preventDefault() // the row is a link; a tag click filters instead of opening the entry
-    const next = toggleTag(activeTags, tagEl.dataset.tag)
-    if (next === activeTags) { toast(`Можна вибрати не більше ${MAX_FILTER_TAGS} тегів`, 'error'); return }
+    const base = baseTags()
+    const next = toggleTag(base, tagEl.dataset.tag)
+    if (next === base) { toast(`Можна вибрати не більше ${MAX_FILTER_TAGS} тегів`, 'error'); return }
     applyTags(next)
   })
 
   bar.addEventListener('click', (event) => {
     const removeTag = event.target.closest('[data-remove-tag]')
-    if (removeTag) { applyTags(activeTags.filter((t) => t !== removeTag.dataset.removeTag)); return }
+    if (removeTag) { applyTags(baseTags().filter((t) => t !== removeTag.dataset.removeTag)); return }
     const clear = event.target.closest('[data-clear]')
     if (clear) { apply({ [clear.dataset.clear]: '' }); return }
     if (event.target.closest('#reset')) { ctx.navigate('#/'); return }
@@ -207,7 +215,11 @@ export async function renderHome(main, query, ctx) {
   })
   $('#more', main).addEventListener('click', () => { page += 1; load(true).catch(showError) })
 
-  if (refocusTagsButton) { refocusTagsButton = false; tagsBtn.focus() }
+  // Phones: the bar scrolls sideways — restore where the user was, or reveal «Теги» + chips for a ?tag= link.
+  if (activeTags.length) bar.scrollLeft = Math.max(0, tagsBtn.offsetLeft - 12) // «Теги» + chips in view
+  else if (filterBarScroll !== null) bar.scrollLeft = filterBarScroll
+  filterBarScroll = null
+  if (refocusTagsButton) { refocusTagsButton = false; tagsBtn.focus({ preventScroll: true }) }
   await load().catch(showError)
   return () => popover?.close({ apply: false }) // leaving the page discards an unapplied selection
 }

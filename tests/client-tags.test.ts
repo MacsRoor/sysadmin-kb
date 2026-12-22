@@ -40,6 +40,15 @@ describe('tag filter helpers (client)', () => {
     expect(orderForPopover(meta, ['legacy'], '')[0]).toEqual({ name: 'legacy', count: null, selected: true })
   })
 
+  it('sameTagSet ignores order, so re-picking the same tags is not a change (no extra request)', async () => {
+    // @ts-expect-error plain JS module without types
+    const { sameTagSet } = await import('../public/js/views/tag-popover.js')
+    expect(sameTagSet(['linux', 'disk'], ['disk', 'linux'])).toBe(true)
+    expect(sameTagSet(['linux'], ['linux', 'disk'])).toBe(false)
+    expect(sameTagSet(['linux', 'ssh'], ['linux', 'disk'])).toBe(false)
+    expect(sameTagSet([], [])).toBe(true)
+  })
+
   it('sanitizeFilters keeps a valid multi-tag list and drops bad items', () => {
     const state = { q: '', section: '', tag: 'Docker,#nginx,bad tag!,docker', kind: '', severity: '', sort: '' }
     expect(sanitizeFilters(state, []).tag).toBe('docker,nginx,badtag')

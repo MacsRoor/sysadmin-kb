@@ -136,7 +136,10 @@ function describeDays(cron) {
     const days = cron.dow.values
     parts.push(days.join() === '1,2,3,4,5' ? 'у робочі дні' : days.join() === '0,6' ? 'у вихідні' : `у ${days.map((d) => DAYS_UA[d]).join(', ')}`)
   }
-  const dayText = parts.length ? parts.join(' або ') : 'щодня'
+  // Vixie cron: DOM and DOW are OR-ed only when both are restricted (neither starts with "*");
+  // with "*/n" in one of them the days must satisfy both, so the text says "і".
+  const joiner = !cron.dom.star && !cron.dow.star ? ' або ' : ' і '
+  const dayText = parts.length ? parts.join(joiner) : 'щодня'
   const monthText = cron.month.any ? '' : `, місяці: ${cron.month.values.map((m) => MONTHS_UA[m - 1]).join(', ')}`
   return dayText + monthText
 }

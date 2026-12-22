@@ -1,7 +1,7 @@
 // Ctrl+K command palette: instant FTS search + quick commands, fully keyboard-driven.
 import { api } from './api.js'
 import { isAdmin } from './auth-state.js'
-import { $, debounce, esc, KIND_LABEL, SEVERITY_LABEL } from './dom.js'
+import { $, debounce, esc, hasSearchableTerm, KIND_LABEL, MIN_SEARCH_TERM, SEVERITY_LABEL } from './dom.js'
 
 const COMMANDS = [
   { title: 'Усі runbook\'и (за критичністю)', hint: 'g r', href: '#/?kind=runbook&sort=severity', keys: 'runbook інцидент incident' },
@@ -19,17 +19,19 @@ let items = []
 let selected = 0
 let searchId = 0
 
-function render(groups) {
+/** `notice` is an informational line above the results (too-short query, offline, …). */
+function render(groups, notice = '') {
   items = groups.flatMap((g) => g.items)
   selected = Math.min(selected, Math.max(items.length - 1, 0))
   let index = -1
-  list.innerHTML = groups.filter((g) => g.items.length).map((g) => `
+  const head = notice ? `<li class="p-notice" role="status">${esc(notice)}</li>` : ''
+  list.innerHTML = head + groups.filter((g) => g.items.length).map((g) => `
     <li class="p-group" role="presentation">${esc(g.title)}</li>
     ${g.items.map((item) => {
       index += 1
       return `<li role="option" data-index="${index}" aria-selected="${index === selected}">
         <span aria-hidden="true">${esc(item.icon ?? '')}</span><span class="p-title">${esc(item.title)}</span><span class="p-hint">${esc(item.hint ?? '')}</span></li>`
-    }).join('')}`).join('') || '<li class="p-group">Нічого не знайдено</li>'
+    }).join('')}`).join('') || (notice ? '' : '<li class="p-group">Нічого не знайдено</li>')
 }
 
 function matchCommands(text) {
@@ -41,6 +43,8 @@ const search = debounce(async (text) => {
   const id = ++searchId
   const commands = { title: 'Команди', items: matchCommands(text) }
   if (!text.trim()) { render([commands]); return }
+  // One-character queries are dropped by the server anyway: don't spend a Worker request on them.
+  if (!hasSearchableTerm(text)) { render([commands], `Введіть щонайменше ${MIN_SEARCH_TERM} символи для пошуку записів`); return }
   try {
     const result = await api.list({ q: text, limit: 8 })
     if (id !== searchId) return   // a newer query is in flight; drop this stale response
@@ -48,8 +52,10 @@ const search = debounce(async (text) => {
     // Last resort: open the library filtered by this query (the header search is the only search UI).
     const all = { title: `Показати всі результати для «${text.trim()}»`, hint: '', icon: '↵', href: `#/?q=${encodeURIComponent(text.trim())}` }
     render([{ title: 'Записи', items: entries }, { title: 'Пошук', items: [all] }, commands])
-  } catch {
-    if (id === searchId) render([commands])
+  } catch (error) {
+    if (id !== searchId) return
+    const offline = error?.status === 0 || (typeof navigator !== 'undefined' && navigator.onLine === false)
+    render([commands], offline ? 'Немає з’єднання з сервером. Пошук записів недоступний, команди працюють.' : `Не вдалося виконати пошук: ${error?.message ?? 'помилка'}`)
   }
 }, 140)
 

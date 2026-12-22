@@ -87,7 +87,15 @@ async function route() {
   }
 }
 
+// The sidebar is display:none below 961px (CSS). Don't spend Worker requests filling a hidden panel:
+// render it only while it's visible, and catch up the first time the viewport grows past the breakpoint.
+const sidebarVisible = window.matchMedia('(min-width: 961px)')
+let sidebarPending = false
+sidebarVisible.addEventListener?.('change', (event) => { if (event.matches && sidebarPending) renderSidebar() })
+
 async function renderSidebar(fresh = false) {
+  if (!sidebarVisible.matches) { sidebarPending = true; return }
+  sidebarPending = false
   const side = $('#sidebar')
   try {
     const [meta, incidents] = await Promise.all([

@@ -1,7 +1,7 @@
 // Library view: one-line filter bar (section · type · severity · tag · sort · list/grid) + dense entry list.
 // Search lives only in the header (Ctrl K); a ?q= coming from it is shown here as a removable chip.
 import { api } from '../api.js'
-import { $, esc, KIND_LABEL, plural, SEVERITIES, SEVERITY_LABEL, store } from '../dom.js'
+import { $, esc, hasSearchableTerm, KIND_LABEL, MIN_SEARCH_TERM, plural, SEVERITIES, SEVERITY_LABEL, store } from '../dom.js'
 import { entryItem } from './entry-item.js'
 
 const PAGE_SIZE = 25
@@ -11,6 +11,26 @@ const SORTS = [['recent', 'Нові спершу'], ['severity', 'За крит�
 
 function stateFromQuery(query) {
   return Object.fromEntries(FILTER_KEYS.map((key) => [key, query.get(key) ?? '']))
+}
+
+const MAX_QUERY = 100
+const MAX_TAG = 32
+const normalizeTag = (tag) => String(tag).trim().toLowerCase().replace(/[^\p{L}\p{N}.+-]/gu, '')
+
+/**
+ * Drops filter values the API would reject (400) or that can only match nothing (unknown section),
+ * so a hand-edited or stale URL never costs a Worker request + D1 read. Pure: returns a new object.
+ */
+export function sanitizeFilters(state, sectionIds) {
+  const tag = state.tag ? normalizeTag(state.tag) : ''
+  return {
+    q: state.q ? state.q.trim().slice(0, MAX_QUERY) : '',
+    section: state.section && sectionIds.includes(state.section) ? state.section : '',
+    tag: tag.length >= 1 && tag.length <= MAX_TAG ? tag : '',
+    kind: Object.hasOwn(KIND_LABEL, state.kind) ? state.kind : '',
+    severity: SEVERITIES.includes(state.severity) ? state.severity : '',
+    sort: SORTS.some(([value]) => value === state.sort) ? state.sort : '',
+  }
 }
 
 function toHash(state) {
@@ -64,7 +84,7 @@ function emptyState(state, meta) {
 }
 
 export async function renderHome(main, query, ctx) {
-  const state = stateFromQuery(query)
+  const requested = stateFromQuery(query)
   const view = store.get(VIEW_KEY, 'list') === 'grid' ? 'grid' : 'list'
   main.innerHTML = `<div class="page-head"><div class="skeleton skeleton-title"></div></div>
     <div class="entries list">${'<div class="skeleton skeleton-row"></div>'.repeat(8)}</div>`
@@ -72,6 +92,8 @@ export async function renderHome(main, query, ctx) {
   const meta = await ctx.meta()
   if (signal?.aborted) return null
   const sectionsById = Object.fromEntries(meta.sections.map((s) => [s.id, s]))
+  const state = sanitizeFilters(requested, meta.sections.map((s) => s.id))
+  if (toHash(state) !== toHash(requested)) history.replaceState(null, '', toHash(state)) // keep the URL honest
 
   main.innerHTML = `<div class="page-head"><h1>${esc(pageTitle(state, sectionsById))}</h1></div>
     ${filterBar(state, meta, view)}
@@ -85,6 +107,16 @@ export async function renderHome(main, query, ctx) {
   async function load(append = false) {
     const id = ++requestId
     const more = $('#more', main)
+    if (state.q && !hasSearchableTerm(state.q)) {
+      // The server ignores 1-character terms: answer locally instead of spending a request.
+      $('#entries', main).hidden = true
+      more.hidden = true
+      $('#result-label', main).textContent = ''
+      const empty = $('#empty', main)
+      empty.hidden = false
+      empty.innerHTML = `<p>Пошук працює від ${MIN_SEARCH_TERM} символів.</p><p class="muted">Уточніть запит «${esc(state.q)}» у пошуку (<kbd>Ctrl</kbd> <kbd>K</kbd>) або <a href="#/">скиньте фільтри</a>.</p>`
+      return
+    }
     more.disabled = true
     more.setAttribute('aria-busy', 'true')
     let result

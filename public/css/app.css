@@ -394,6 +394,7 @@ dialog::backdrop { background: rgb(17 24 39 / .35); }
 .palette-results li[aria-selected="true"] { background: var(--bg-hover); color: var(--text); }
 .palette-results .p-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .palette-results .p-hint { font: 11.5px var(--mono); color: var(--faint); }
+.palette-results .p-notice { min-height: 0; padding: 8px 10px; font-size: 12.5px; color: var(--muted); cursor: default; }
 .palette-results .p-group { min-height: 0; padding: 10px 10px 4px; font: 600 11px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); cursor: default; }
 .palette-foot { display: flex; gap: 16px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
 .help { width: min(440px, calc(100vw - 24px)); padding: 20px 22px; }

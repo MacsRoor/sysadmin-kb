@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { getEntry, getMeta, listEntries } from '../db/entries'
 import { PUBLIC_CACHE, jsonError, ok } from '../http'
-import { SLUG_RE, firstIssue, listQuerySchema } from '../schemas'
+import { firstIssue, isValidSlug, listQuerySchema } from '../schemas'
 import type { AppEnv } from '../types'
 
 export const publicRoutes = new Hono<AppEnv>()
@@ -48,7 +48,8 @@ publicRoutes.get('/entries', async (c) => {
 
 publicRoutes.get('/entries/:slug', async (c) => {
   const slug = c.req.param('slug')
-  if (!SLUG_RE.test(slug)) return jsonError(c, 404, 'Запис не знайдено.')
+  // Length + pattern check first: junk/oversized slugs never cost a D1 read.
+  if (!isValidSlug(slug)) return jsonError(c, 404, 'Запис не знайдено.')
   const entry = await getEntry(c.env.DB, slug)
   if (!entry) return jsonError(c, 404, 'Запис не знайдено.')
   c.header('Cache-Control', PUBLIC_CACHE)

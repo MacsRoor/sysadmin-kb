@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { authRoutes } from './auth/google'
-import { jsonError, NO_STORE } from './http'
+import { API_CSP, jsonError, NO_STORE } from './http'
 import { rateLimit, requireAdmin } from './middleware/auth'
 import { adminRoutes } from './routes/admin'
 import { publicRoutes } from './routes/public'
@@ -10,7 +10,10 @@ const app = new Hono<AppEnv>()
 
 app.use('/api/*', async (c, next) => {
   await next()
+  // Re-wrap so headers are mutable even for responses served from the edge cache (immutable headers).
+  c.res = new Response(c.res.body, c.res)
   c.header('X-Content-Type-Options', 'nosniff')
+  c.header('Content-Security-Policy', API_CSP)
   if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', NO_STORE)
 })
 

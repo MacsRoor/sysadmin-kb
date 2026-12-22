@@ -107,6 +107,9 @@ function setBusy(button, busy, label) {
   }
 }
 
+/** Pending "disarm" timers of two-step delete buttons (cleared once the delete is confirmed). */
+const disarmTimers = new WeakMap()
+
 async function renderList(main, ctx, identity, onLogout) {
   const who = identity.kind === 'google' ? `<span class="chip" title="Google-сесія">● ${esc(identity.email)}</span>` : '<span class="chip" title="Вхід токеном">● токен</span>'
   main.innerHTML = `<div class="admin-head"><h1>Адмінка</h1>
@@ -130,18 +133,46 @@ async function renderList(main, ctx, identity, onLogout) {
     $('#admin-more', main).hidden = !result.meta.hasMore
   }
 
+  const showLoadError = (error, append) => {
+    toast(`Не вдалося завантажити записи: ${error.message}`, 'error')
+    if (append) page -= 1 // so the next "ще" retries the same page
+    else $('#admin-list', main).innerHTML = `<li class="error-text" role="alert">Не вдалося завантажити записи: ${esc(error.message)}</li>`
+  }
+
   $('#logout', main).addEventListener('click', onLogout)
-  $('#admin-q', main).addEventListener('input', debounce((e) => { q = e.target.value.trim(); page = 1; load() }, 250))
-  $('#admin-more', main).addEventListener('click', () => { page += 1; load(true) })
+  $('#admin-q', main).addEventListener('input', debounce((e) => {
+    q = e.target.value.trim()
+    page = 1
+    load().catch((error) => showLoadError(error, false))
+  }, 250))
+  $('#admin-more', main).addEventListener('click', async (event) => {
+    const more = event.currentTarget
+    page += 1
+    setBusy(more, true, 'завантажую…')
+    try {
+      await load(true)
+    } catch (error) {
+      showLoadError(error, true)
+    } finally {
+      setBusy(more, false)
+    }
+  })
   $('#admin-list', main).addEventListener('click', async (event) => {
     const button = event.target.closest('[data-delete]')
     if (!button) return
+    if (button.getAttribute('aria-busy') === 'true') return
     if (!button.classList.contains('armed')) {
       button.classList.add('armed')
       button.textContent = 'так, видалити'
-      setTimeout(() => { button.classList.remove('armed'); button.textContent = 'видалити' }, 3000)
+      disarmTimers.set(button, setTimeout(() => {
+        if (button.getAttribute('aria-busy') === 'true') return // request in flight: keep "видаляю…"
+        button.classList.remove('armed')
+        button.textContent = 'видалити'
+      }, 3000))
       return
     }
+    clearTimeout(disarmTimers.get(button))
+    disarmTimers.delete(button)
     setBusy(button, true, 'видаляю…')
     try {
       await api.remove(button.dataset.delete)
@@ -156,7 +187,7 @@ async function renderList(main, ctx, identity, onLogout) {
       button.textContent = 'видалити'
     }
   })
-  await load()
+  await load().catch((error) => showLoadError(error, false))
   return null
 }
 
@@ -232,10 +263,12 @@ async function renderEditor(main, slug, ctx) {
   })
   $('#steps', main).addEventListener('click', (event) => {
     const row = event.target.closest('.step-row')
-    if (!row) return
-    const i = Number(row.dataset.i)
-    if (event.target.closest('[data-remove]')) steps = steps.filter((_, idx) => idx !== i)
+    const remove = event.target.closest('[data-remove]')
     const move = event.target.closest('[data-move]')
+    // Clicks inside a step's fields must NOT re-render: that would destroy the focused input.
+    if (!row || (!remove && !move)) return
+    const i = Number(row.dataset.i)
+    if (remove) steps = steps.filter((_, idx) => idx !== i)
     if (move) {
       const j = i + Number(move.dataset.move)
       steps = steps.map((s, idx) => (idx === i ? steps[j] : idx === j ? steps[i] : s))

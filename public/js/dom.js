@@ -76,6 +76,14 @@ export function kindBadge(kind) {
   return `<span class="kind kind-${esc(kind)}">${esc(KIND_LABEL[kind] ?? kind)}</span>`
 }
 
+/** The server's FTS ignores terms shorter than this, so such queries are never worth a request. */
+export const MIN_SEARCH_TERM = 2
+
+/** True when the text has at least one term the server will actually search for. */
+export function hasSearchableTerm(text) {
+  return (String(text ?? '').toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).some((term) => term.length >= MIN_SEARCH_TERM)
+}
+
 /** Ukrainian plural: plural(1, ['запис','записи','записів']) -> 'запис', 2 -> 'записи', 5 -> 'записів'. */
 export function plural(n, [one, few, many]) {
   const mod10 = n % 10

@@ -4,9 +4,13 @@ import { esc, formatDate, formatDateShort, kindBadge, severityBadge } from '../d
 
 const MAX_TAGS = 3
 
-export function entryItem(entry, sectionsById = {}) {
+/** `activeTags` (the current tag filter) are highlighted; clicking a tag toggles it in the filter (home.js). */
+export function entryItem(entry, sectionsById = {}, activeTags = []) {
   const section = sectionsById[entry.section]
-  const tags = entry.tags.slice(0, MAX_TAGS).map((t) => `<span class="ei-tag">${esc(t)}</span>`).join('')
+  const tags = entry.tags.slice(0, MAX_TAGS).map((t) => {
+    const on = activeTags.includes(t)
+    return `<span class="ei-tag${on ? ' is-active' : ''}" data-tag="${esc(t)}" title="${on ? 'Прибрати з фільтра' : 'Додати до фільтра'}: #${esc(t)}">${esc(t)}</span>`
+  }).join('')
   return `<a class="entry-item" href="#/e/${esc(entry.slug)}">
     <span class="ei-main">
       <span class="ei-title">${esc(entry.title)}</span>

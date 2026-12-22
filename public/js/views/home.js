@@ -1,10 +1,14 @@
-// Library view: one-line filter bar (section · type · severity · tag · sort · list/grid) + dense entry list.
+// Library view: one-line filter bar (section · type · severity · tags popover · sort · list/grid) + dense entry list.
 // Search lives only in the header (Ctrl K); a ?q= coming from it is shown here as a removable chip.
 import { api } from '../api.js'
-import { $, esc, hasSearchableTerm, KIND_LABEL, MIN_SEARCH_TERM, plural, SEVERITIES, SEVERITY_LABEL, store } from '../dom.js'
+import { $, esc, hasSearchableTerm, KIND_LABEL, MIN_SEARCH_TERM, plural, SEVERITIES, SEVERITY_LABEL, store, toast } from '../dom.js'
+import { MAX_FILTER_TAGS, parseTagList, serializeTags, toggleTag } from '../tag-filter.js'
 import { entryItem } from './entry-item.js'
+import { openTagPopover } from './tag-popover.js'
 
 const PAGE_SIZE = 25
+// After a tag change re-renders the page, put keyboard focus back on the «Теги» button.
+let refocusTagsButton = false
 const FILTER_KEYS = ['q', 'section', 'tag', 'kind', 'severity', 'sort']
 const VIEW_KEY = 'kb.view'
 const SORTS = [['recent', 'Нові спершу'], ['severity', 'За критичністю'], ['title', 'За назвою']]
@@ -14,19 +18,16 @@ function stateFromQuery(query) {
 }
 
 const MAX_QUERY = 100
-const MAX_TAG = 32
-const normalizeTag = (tag) => String(tag).trim().toLowerCase().replace(/[^\p{L}\p{N}.+-]/gu, '')
 
 /**
  * Drops filter values the API would reject (400) or that can only match nothing (unknown section),
  * so a hand-edited or stale URL never costs a Worker request + D1 read. Pure: returns a new object.
  */
 export function sanitizeFilters(state, sectionIds) {
-  const tag = state.tag ? normalizeTag(state.tag) : ''
   return {
     q: state.q ? state.q.trim().slice(0, MAX_QUERY) : '',
     section: state.section && sectionIds.includes(state.section) ? state.section : '',
-    tag: tag.length >= 1 && tag.length <= MAX_TAG ? tag : '',
+    tag: serializeTags(parseTagList(state.tag)), // "a,b" — deduped, valid, ≤ 5 (AND filter)
     kind: Object.hasOwn(KIND_LABEL, state.kind) ? state.kind : '',
     severity: SEVERITIES.includes(state.severity) ? state.severity : '',
     sort: SORTS.some(([value]) => value === state.sort) ? state.sort : '',
@@ -47,9 +48,14 @@ function select(name, label, options, value, { extraClass = '', defaultValue = '
     <select data-filter="${name}" class="${value !== defaultValue ? 'is-set' : ''}" aria-label="${esc(label)}">${opts}</select></label>`
 }
 
+const tagsLabel = (count) => (count ? `Теги · ${count}` : 'Теги')
+
+function tagChips(tags) {
+  return tags.map((t) => `<button type="button" class="fb-chip fb-tag-chip" data-remove-tag="${esc(t)}" title="Прибрати #${esc(t)} з фільтра" aria-label="Прибрати тег ${esc(t)}">#${esc(t)}<span aria-hidden="true">×</span></button>`).join('')
+}
+
 function filterBar(state, meta, view) {
-  const tagNames = meta.tags.map((t) => t.name)
-  if (state.tag && !tagNames.includes(state.tag)) tagNames.unshift(state.tag)
+  const tags = parseTagList(state.tag)
   const sortOptions = SORTS.map(([v, l]) => [v, v === 'recent' && state.q ? 'Релевантність' : l])
   const active = FILTER_KEYS.some((k) => state[k] && k !== 'sort')
   return `<div class="filterbar" role="toolbar" aria-label="Фільтри">
@@ -57,7 +63,12 @@ function filterBar(state, meta, view) {
     ${select('section', 'Розділ', [['', 'Усі розділи'], ...meta.sections.map((s) => [s.id, s.title])], state.section, { extraClass: 'fb-section' })}
     ${select('kind', 'Тип', [['', 'Усі типи'], ...Object.entries(KIND_LABEL)], state.kind)}
     ${select('severity', 'Критичність', [['', 'Критичність'], ...SEVERITIES.map((s) => [s, SEVERITY_LABEL[s]])], state.severity)}
-    ${select('tag', 'Тег', [['', 'Усі теги'], ...tagNames.map((t) => [t, `#${t}`])], state.tag)}
+    <button type="button" class="fb-tags-btn ${tags.length ? 'is-set' : ''}" id="tags-btn" aria-haspopup="dialog" aria-expanded="false">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6V3.5a1 1 0 0 1 1-1h5.1l5 5a1 1 0 0 1 0 1.4l-4.6 4.6a1 1 0 0 1-1.4 0z"/><circle cx="5.5" cy="5.5" r=".9"/></svg>
+      <span class="fb-tags-label">${tagsLabel(tags.length)}</span>
+      <svg class="icon chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>
+    </button>
+    ${tagChips(tags)}
     ${select('sort', 'Сортування', sortOptions, state.sort || 'recent', { defaultValue: 'recent' })}
     ${active ? '<button type="button" class="fb-reset" id="reset">Скинути</button>' : ''}
     <span class="fb-spacer"></span>
@@ -93,6 +104,7 @@ export async function renderHome(main, query, ctx) {
   if (signal?.aborted) return null
   const sectionsById = Object.fromEntries(meta.sections.map((s) => [s.id, s]))
   const state = sanitizeFilters(requested, meta.sections.map((s) => s.id))
+  const activeTags = parseTagList(state.tag)
   if (toHash(state) !== toHash(requested)) history.replaceState(null, '', toHash(state)) // keep the URL honest
 
   main.innerHTML = `<div class="page-head"><h1>${esc(pageTitle(state, sectionsById))}</h1></div>
@@ -128,7 +140,7 @@ export async function renderHome(main, query, ctx) {
     }
     if (id !== requestId || signal?.aborted) return
     const list = $('#entries', main)
-    const html = result.data.map((e) => entryItem(e, sectionsById)).join('')
+    const html = result.data.map((e) => entryItem(e, sectionsById, activeTags)).join('')
     list.innerHTML = append ? list.innerHTML + html : html
     const count = list.children.length
     const empty = $('#empty', main)
@@ -152,7 +164,37 @@ export async function renderHome(main, query, ctx) {
     const name = event.target.dataset.filter
     if (name) apply({ [name]: event.target.value })
   })
+  // ---- tags: popover, removable chips, click-to-filter on rows ----
+  let popover = null
+  const tagsBtn = $('#tags-btn', main)
+  const applyTags = (tags, { refocus = false } = {}) => {
+    refocusTagsButton = refocus
+    apply({ tag: serializeTags(tags) })
+  }
+  tagsBtn.addEventListener('click', () => {
+    if (popover) { popover.close(); return }
+    popover = openTagPopover({
+      anchor: tagsBtn,
+      allTags: meta.tags,
+      selected: activeTags,
+      onChange: (tags) => { $('.fb-tags-label', tagsBtn).textContent = tagsLabel(tags.length) },
+      onApply: (tags) => applyTags(tags, { refocus: true }),
+      onClose: () => { popover = null }, // also fires when it closes itself (outside click / Esc / Tab)
+    })
+  })
+
+  $('#entries', main).addEventListener('click', (event) => {
+    const tagEl = event.target.closest('.ei-tag')
+    if (!tagEl) return
+    event.preventDefault() // the row is a link; a tag click filters instead of opening the entry
+    const next = toggleTag(activeTags, tagEl.dataset.tag)
+    if (next === activeTags) { toast(`Можна вибрати не більше ${MAX_FILTER_TAGS} тегів`, 'error'); return }
+    applyTags(next)
+  })
+
   bar.addEventListener('click', (event) => {
+    const removeTag = event.target.closest('[data-remove-tag]')
+    if (removeTag) { applyTags(activeTags.filter((t) => t !== removeTag.dataset.removeTag)); return }
     const clear = event.target.closest('[data-clear]')
     if (clear) { apply({ [clear.dataset.clear]: '' }); return }
     if (event.target.closest('#reset')) { ctx.navigate('#/'); return }
@@ -165,6 +207,7 @@ export async function renderHome(main, query, ctx) {
   })
   $('#more', main).addEventListener('click', () => { page += 1; load(true).catch(showError) })
 
+  if (refocusTagsButton) { refocusTagsButton = false; tagsBtn.focus() }
   await load().catch(showError)
-  return null
+  return () => popover?.close({ apply: false }) // leaving the page discards an unapplied selection
 }

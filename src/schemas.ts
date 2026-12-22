@@ -8,6 +8,9 @@ export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const MIN_SLUG_LENGTH = 2
 export const MAX_SLUG_LENGTH = 80
 export const MAX_PAGE_SIZE = 50
+export const MAX_FILTER_TAGS = 5
+export const MAX_TAG_LENGTH = 32
+const TAG_RE = /^[\p{L}\p{N}.+-]+$/u
 
 /** Cheap pre-check for URL slugs: rejects junk before any D1 read (length first, then the pattern). */
 export function isValidSlug(value: string): boolean {
@@ -24,13 +27,34 @@ const slug = z
   .max(MAX_SLUG_LENGTH, `Не більше ${MAX_SLUG_LENGTH} символів`)
   .regex(SLUG_RE, 'Лише латинські літери a-z, цифри 0-9 і дефіси між ними')
 
+/**
+ * `?tag=docker,nginx` → ['docker', 'nginx'] (AND filter). Leading "#" and case are normalized and
+ * duplicates removed *before* the limit check; every tag is validated here, so a bad list never
+ * reaches D1. A single `?tag=linux` keeps working as before.
+ */
+const tagFilter = z
+  .string()
+  .max(MAX_FILTER_TAGS * (MAX_TAG_LENGTH + 2), 'Параметр tag задовгий')
+  .transform((raw) => [...new Set(raw.split(',').map((t) => t.trim().replace(/^#/, '').toLowerCase()).filter(Boolean))])
+  .superRefine((tags, ctx) => {
+    if (tags.length === 0) ctx.addIssue({ code: 'custom', message: 'Вкажіть хоча б один тег' })
+    if (tags.length > MAX_FILTER_TAGS) {
+      ctx.addIssue({ code: 'custom', message: `Не більше ${MAX_FILTER_TAGS} тегів одночасно (передано ${tags.length})` })
+    }
+    for (const tag of tags) {
+      const shown = tag.length > 40 ? `${tag.slice(0, 40)}…` : tag
+      if (tag.length > MAX_TAG_LENGTH) ctx.addIssue({ code: 'custom', message: `Тег «${shown}»: не більше ${MAX_TAG_LENGTH} символів` })
+      else if (!TAG_RE.test(tag)) ctx.addIssue({ code: 'custom', message: `Тег «${shown}»: лише літери, цифри та символи . + -` })
+    }
+  })
+
 const kind = z.enum(KINDS, { error: 'Невідомий тип: очікується article, cheatsheet або runbook' })
 const severity = z.enum(SEVERITIES, { error: 'Невідома критичність: info, low, medium, high або critical' })
 
 export const listQuerySchema = z.object({
   q: z.string().trim().max(100, 'Пошуковий запит: не більше 100 символів').optional(),
   section: slug.optional(),
-  tag: z.string().max(32, 'Тег: не більше 32 символів').transform(normalizeTag).pipe(z.string().min(1, 'Тег не може бути порожнім')).optional(),
+  tag: tagFilter.optional(),
   kind: kind.optional(),
   severity: severity.optional(),
   sort: z.enum(SORTS, { error: 'Сортування: recent, severity або title' }).default('recent'),

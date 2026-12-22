@@ -66,9 +66,12 @@ export async function listEntries(db: D1Database, query: ListQuery): Promise<{ i
   if (query.section) { where.push('e.section_id = ?'); params.push(query.section) }
   if (query.kind) { where.push('e.kind = ?'); params.push(query.kind) }
   if (query.severity) { where.push('e.severity = ?'); params.push(query.severity) }
-  if (query.tag) {
-    where.push('EXISTS (SELECT 1 FROM entry_tags et JOIN tags t ON t.id = et.tag_id WHERE et.entry_id = e.id AND t.name = ?)')
-    params.push(query.tag)
+  if (query.tag?.length) {
+    // AND across tags in one indexed subquery: entries that carry *all* requested tags.
+    // (entry_tags has PK (entry_id, tag_id) and the tag list is deduped, so COUNT(*) = number of tags.)
+    const placeholders = query.tag.map(() => '?').join(', ')
+    where.push(`e.id IN (SELECT et.entry_id FROM entry_tags et JOIN tags t ON t.id = et.tag_id WHERE t.name IN (${placeholders}) GROUP BY et.entry_id HAVING COUNT(*) = ?)`)
+    params.push(...query.tag, query.tag.length)
   }
 
   const sql = `SELECT ${SUMMARY_COLUMNS} FROM ${from} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${orderBy} LIMIT ? OFFSET ?`

@@ -231,7 +231,7 @@ label.field { display: grid; gap: 6px; font: 500 12.5px var(--sans); color: var(
 .entries.grid .ei-title { white-space: normal; }
 .entries.grid .ei-summary { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .entries.grid .ei-meta { flex-wrap: wrap; gap: 6px 12px; margin-top: auto; }
-.entries.grid .ei-tags { display: none; }
+.entries.grid .ei-tags { white-space: normal; }
 .entries.grid .ei-date { margin-left: auto; min-width: 0; }
 
 .load-more { display: flex; justify-content: center; margin-top: 16px; }
@@ -451,4 +451,43 @@ dialog::backdrop { background: rgb(17 24 39 / .35); }
 @media (prefers-reduced-motion: reduce) {
   .skeleton, .btn[aria-busy="true"]::before { animation: none; }
   .progress span { transition: none; }
+}
+
+/* ---------- tags filter: button, chips, popover ---------- */
+.fb-tags-btn { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 9px; border: 1px solid var(--border); border-radius: var(--r); background: var(--bg); color: var(--text-2); font: 13px var(--sans); cursor: pointer; white-space: nowrap; }
+.fb-tags-btn:hover { border-color: var(--border-strong); }
+.fb-tags-btn .chevron { width: 14px; height: 14px; color: var(--faint); }
+.fb-tags-btn.is-set { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--accent-soft); }
+.fb-tags-btn[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.fb-tag-chip { height: 26px; padding: 0 6px 0 8px; font: 12px var(--mono); }
+.fb-tag-chip span { opacity: .7; }
+.fb-tag-chip:hover span { opacity: 1; }
+
+.tag-popover { position: fixed; z-index: 45; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow-lg); }
+.tp-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 1px solid var(--border); color: var(--faint); }
+.tp-search input { height: 38px; border: 0; padding: 0; background: none; box-shadow: none !important; font-size: 13.5px; }
+.tp-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; flex: 1; min-height: 0; }
+.tp-list [role="option"] { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 4px 8px; border-radius: var(--r-sm); cursor: pointer; font-size: 13px; color: var(--text-2); }
+.tp-list [role="option"].is-active { background: var(--bg-hover); color: var(--text); }
+.tp-list [role="option"][aria-selected="true"] { color: var(--text); font-weight: 550; }
+.tp-list [role="option"][aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.tp-check { width: 15px; height: 15px; flex-shrink: 0; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--bg); display: grid; place-items: center; }
+[aria-selected="true"] > .tp-check { background: var(--accent); border-color: var(--accent); }
+[aria-selected="true"] > .tp-check::after { content: ""; width: 7px; height: 4px; border: solid #fff; border-width: 0 0 1.5px 1.5px; transform: translateY(-1px) rotate(-45deg); }
+.tp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12.5px; }
+.tp-count { font: 11.5px var(--mono); color: var(--faint); }
+.tp-empty { padding: 14px 10px; color: var(--muted); font-size: 13px; text-align: center; }
+.tp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 4px 6px 4px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.tp-reset { height: 26px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--accent); font: 500 12.5px var(--sans); cursor: pointer; }
+.tp-reset:hover { background: var(--accent-soft); }
+
+/* tags inside rows: click to add/remove from the filter */
+.ei-tag { cursor: pointer; border-radius: 3px; }
+.ei-tag:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.ei-tag.is-active { color: var(--accent); }
+
+@media (pointer: coarse) {
+  .fb-tags-btn, .fb-tag-chip { min-height: 40px; }
+  .tp-list [role="option"] { min-height: 42px; }
+  .tp-search input { height: 44px; font-size: 16px; } /* 16px stops iOS zoom-on-focus */
 }

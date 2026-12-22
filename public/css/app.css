@@ -335,6 +335,10 @@ label.field { display: grid; gap: 6px; font: 500 12.5px var(--sans); color: var(
 .perm-table th, .perm-table td { padding: 8px; border: 1px solid var(--border); text-align: center; }
 .perm-table th { font-weight: 500; color: var(--muted); background: var(--bg-subtle); }
 .perm-table input { width: 16px; height: 16px; accent-color: var(--accent); }
+/* special-bit cells: checkbox above its label, both centred, so labels never drift on narrow screens */
+.perm-special { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 12px var(--mono); color: var(--text-2); cursor: pointer; }
+.perm-special input { margin: 0; }
+.google-btn[aria-busy="true"] { pointer-events: none; }
 .big-out { font: 600 26px var(--mono); color: var(--text); letter-spacing: .02em; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13px; }
 .kv dt { color: var(--muted); }

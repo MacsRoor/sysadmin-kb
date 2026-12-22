@@ -1,6 +1,7 @@
 // Admin: token login (sessionStorage only), entry list with two-step delete, editor with live preview.
 import { adminToken, api } from '../api.js'
 import { checkAuth, setLoggedOut } from '../auth-state.js'
+import { GOOGLE_LABEL, isGoogleBusy, markGoogleBusy } from '../google-login.js'
 import { $, debounce, esc, KIND_LABEL, kindBadge, severityBadge, slugify, toast } from '../dom.js'
 import { renderMarkdown } from '../markdown.js'
 
@@ -63,13 +64,13 @@ function renderLogin(main, onSuccess, { message = '', google = false } = {}) {
       <div class="form-stack">
         <div class="side-title">Google-акаунт</div>
         ${google
-          ? `<a class="btn google-btn" href="/api/auth/google">${GOOGLE_ICON}<span>Увійти через Google</span></a>
-             <p class="muted small-note">Лише для адрес зі списку ALLOWED_ADMIN_EMAIL. Сесія діє 7 днів.</p>`
+          ? `<a class="btn google-btn" href="/api/auth/google">${GOOGLE_ICON}<span>${GOOGLE_LABEL}</span></a>
+             <p class="muted small-note">Лише для облікових записів адміністраторів. Сесія діє 7 днів.</p>`
           : '<p class="muted small-note">Вхід через Google не налаштовано на сервері.</p>'}
       </div>
       <form id="login" class="form-stack">
         <div class="side-title">Або токен доступу</div>
-        <label class="field">APP_ACCESS_TOKEN<input id="token" type="password" autocomplete="current-password" required></label>
+        <label class="field">Токен доступу<input id="token" type="password" autocomplete="current-password" required placeholder="Вставте токен"></label>
         <div class="form-actions"><button class="btn primary">Увійти</button><span class="muted small-note">Токен зберігається лише до закриття вкладки.</span></div>
       </form>
     </div>
@@ -85,9 +86,8 @@ function renderLogin(main, onSuccess, { message = '', google = false } = {}) {
   })
   $('.google-btn', main)?.addEventListener('click', (event) => {
     const link = event.currentTarget
-    if (link.getAttribute('aria-busy') === 'true') { event.preventDefault(); return }
-    link.setAttribute('aria-busy', 'true')
-    link.querySelector('span').textContent = 'Переходжу до Google…'
+    if (isGoogleBusy(link)) { event.preventDefault(); return } // no double navigation
+    markGoogleBusy(link) // undone by the global pageshow handler if the user comes Back (bfcache)
   })
   return null
 }

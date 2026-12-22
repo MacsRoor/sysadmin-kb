@@ -15,7 +15,7 @@ function chmodTool(host) {
       <div>
         <table class="perm-table"><thead><tr><th></th>${BITS.map(([ch]) => `<th>${ch}</th>`).join('')}</tr></thead>
           <tbody>${WHO.map((who) => `<tr><th>${WHO_LABEL[who]}</th>${BITS.map(([ch, bit]) => `<td><input type="checkbox" data-who="${who}" data-bit="${bit}" aria-label="${WHO_LABEL[who]} ${ch}"></td>`).join('')}</tr>`).join('')}
-          <tr><th>спецбіти</th>${SPECIAL.map(([name, bit]) => `<td><label><input type="checkbox" data-who="special" data-bit="${bit}"> ${name}</label></td>`).join('')}</tr></tbody>
+          <tr><th>спецбіти</th>${SPECIAL.map(([name, bit]) => `<td><label class="perm-special"><input type="checkbox" data-who="special" data-bit="${bit}"><span>${name}</span></label></td>`).join('')}</tr></tbody>
         </table>
       </div>
       <div class="form-stack">

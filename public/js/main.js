@@ -1,6 +1,7 @@
 // App shell: hash router, sidebar, theme, global shortcuts and copy buttons.
 import { api } from './api.js'
 import { checkAuth } from './auth-state.js'
+import { installGoogleButtonReset } from './google-login.js'
 import { $, $$, copyText, esc, store, toast } from './dom.js'
 import { initPalette, openPalette } from './palette.js'
 import { renderAdmin } from './views/admin.js'
@@ -197,6 +198,7 @@ function initCopyButtons() {
 
 initTheme()
 initMenu()
+installGoogleButtonReset() // Back from Google restores a clickable button, not a stuck spinner
 initShortcuts()
 initCopyButtons()
 initPalette(ctx)

@@ -3,11 +3,10 @@
 // so picking three tags costs one API request instead of three.
 import { esc } from '../dom.js'
 import { MAX_FILTER_TAGS, orderForPopover, toggleTag } from '../tag-filter.js'
+import { attachPopover, claimPopover, releasePopover } from './popover-core.js'
 
-const VIEWPORT_GAP = 8
 const POPOVER_WIDTH = 300
 const MAX_HEIGHT = 420
-const MIN_HEIGHT = 140
 const CLICK_WAIT_MS = 500
 /** Outside targets that have their own click action: let that click land before applying. */
 const ACTIONABLE = 'a[href], button, input, select, textarea, label, [data-tag]'
@@ -31,16 +30,16 @@ export function openTagPopover({ anchor, allTags, selected, onChange = () => {},
   let closed = false
 
   const pop = document.createElement('div')
-  pop.className = 'tag-popover'
+  pop.className = 'popover tag-popover'
   pop.setAttribute('role', 'dialog')
   pop.setAttribute('aria-label', 'Фільтр за тегами')
   pop.innerHTML = `
     <div class="tp-search">
       <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
-      <input type="text" class="tp-input" placeholder="Знайти тег…" autocomplete="off" spellcheck="false"
+      <input type="text" class="tp-input" name="tag-search" placeholder="Знайти тег…" autocomplete="off" spellcheck="false"
         role="combobox" aria-expanded="true" aria-controls="tp-list" aria-autocomplete="list" aria-label="Знайти тег">
     </div>
-    <ul class="tp-list" id="tp-list" role="listbox" aria-multiselectable="true" aria-label="Теги" tabindex="-1"></ul>
+    <ul class="pop-list tp-list" id="tp-list" role="listbox" aria-multiselectable="true" aria-label="Теги" tabindex="-1"></ul>
     <div class="tp-foot"><span class="tp-status" aria-live="polite"></span><button type="button" class="tp-reset">Скинути</button></div>`
   document.body.append(pop)
   const input = pop.querySelector('.tp-input')
@@ -49,6 +48,16 @@ export function openTagPopover({ anchor, allTags, selected, onChange = () => {},
   const reset = pop.querySelector('.tp-reset')
 
   const changed = () => !sameTagSet(current, initial)
+  const handle = { close }
+  // Esc / Ctrl+K work wherever focus is (even after clicking the footer); Ctrl+K applies, the palette opens on top.
+  const detach = attachPopover({
+    pop,
+    anchor,
+    size: () => ({ width: POPOVER_WIDTH, maxHeight: MAX_HEIGHT }),
+    onOutside,
+    onEscape: () => close({ focusAnchor: true }),
+    onModalShortcut: () => close(),
+  })
 
   function paint() {
     options = orderForPopover(allTags, current, query)
@@ -67,19 +76,6 @@ export function openTagPopover({ anchor, allTags, selected, onChange = () => {},
     list.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' })
   }
 
-  function position() {
-    const rect = anchor.getBoundingClientRect()
-    const vw = document.documentElement.clientWidth
-    const width = Math.min(POPOVER_WIDTH, vw - VIEWPORT_GAP * 2)
-    const left = Math.min(Math.max(rect.left, VIEWPORT_GAP), vw - width - VIEWPORT_GAP)
-    const top = rect.bottom + 6
-    const available = window.innerHeight - top - VIEWPORT_GAP // never past the bottom edge (landscape phones)
-    pop.style.width = `${width}px`
-    pop.style.left = `${left}px`
-    pop.style.top = `${top}px`
-    pop.style.maxHeight = `${Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, available))}px`
-  }
-
   function toggle(name) {
     const next = toggleTag(current, name)
     if (next === current) return // at the limit: nothing to add
@@ -96,12 +92,9 @@ export function openTagPopover({ anchor, allTags, selected, onChange = () => {},
   function close({ apply = true, focusAnchor = false, revert = !apply } = {}) {
     if (closed) return
     closed = true
-    document.removeEventListener('pointerdown', onOutside, true)
-    document.removeEventListener('keydown', onDocumentKey, true)
-    window.removeEventListener('resize', position)
-    window.removeEventListener('scroll', position, true)
+    detach()
     pop.remove()
-    anchor.setAttribute('aria-expanded', 'false')
+    releasePopover(handle)
     if (focusAnchor) anchor.focus()
     onClose()
     if (apply && changed()) onApply(current)
@@ -109,7 +102,6 @@ export function openTagPopover({ anchor, allTags, selected, onChange = () => {},
   }
 
   function onOutside(event) {
-    if (pop.contains(event.target) || anchor.contains(event.target)) return
     if (!event.target.closest?.(ACTIONABLE)) { close(); return }
     // A chip ×, a tag in a row, an entry link, the search button…: close now but apply only after
     // that click has run — otherwise our re-render would swallow it (the old "second click" bug).
@@ -125,12 +117,6 @@ export function openTagPopover({ anchor, allTags, selected, onChange = () => {},
     }
     document.addEventListener('click', finish) // bubble phase: after the target's own handlers
     timer = setTimeout(() => finish(null), CLICK_WAIT_MS) // pointer moved away, no click fired
-  }
-
-  /** Esc / Ctrl+K work wherever focus is (even after clicking the footer). */
-  function onDocumentKey(event) {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close({ focusAnchor: true }) }
-    else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') close() // palette opens on top
   }
 
   input.addEventListener('input', () => { query = input.value; active = 0; paint() })
@@ -155,14 +141,9 @@ export function openTagPopover({ anchor, allTags, selected, onChange = () => {},
     toggle(option.dataset.tag)
   })
   reset.addEventListener('click', () => { current = []; active = 0; onChange(current); paint(); input.focus() })
-  document.addEventListener('pointerdown', onOutside, true)
-  document.addEventListener('keydown', onDocumentKey, true)
-  window.addEventListener('resize', position)
-  window.addEventListener('scroll', position, true)
 
-  anchor.setAttribute('aria-expanded', 'true')
+  claimPopover(handle) // closes an open single-select filter, if any
   paint()
-  position()
   input.focus()
-  return { close }
+  return handle
 }

@@ -1,16 +1,22 @@
-// Library view: one-line filter bar (section · type · severity · tags popover · sort · list/grid) + dense entry list.
+// Library view: one-line filter bar (section · type · severity · tags · sort popovers · list/grid) + dense entry list.
 // Search lives only in the header (Ctrl K); a ?q= coming from it is shown here as a removable chip.
 import { api } from '../api.js'
 import { $, esc, hasSearchableTerm, KIND_LABEL, MIN_SEARCH_TERM, plural, SEVERITIES, SEVERITY_LABEL, store, toast } from '../dom.js'
 import { MAX_FILTER_TAGS, parseTagList, serializeTags, toggleTag } from '../tag-filter.js'
 import { entryItem } from './entry-item.js'
-import { openTagPopover } from './tag-popover.js'
+import { closeOpenPopover } from './popover-core.js'
+import { dotHtml, openSelectPopover } from './select-popover.js'
+import { openTagPopover, sameTagSet } from './tag-popover.js'
 
 const PAGE_SIZE = 25
-// After a tag change re-renders the page, put keyboard focus back on the «Теги» button.
-let refocusTagsButton = false
+// After a filter change re-renders the page, put keyboard focus back on that filter's button ('tags' or a select name).
+let refocusFilter = ''
+// Clicking another filter while «Теги» has a pending selection: the tags apply first, then that filter opens.
+let reopenFilter = ''
 // The filter bar scrolls sideways on phones; keep its position across the re-render a filter change causes.
 let filterBarScroll = null
+// A tag change scrolls the bar so «Теги» + its chips are in view.
+let revealTags = false
 const FILTER_KEYS = ['q', 'section', 'tag', 'kind', 'severity', 'sort']
 const VIEW_KEY = 'kb.view'
 const SORTS = [['recent', 'Нові спершу'], ['severity', 'За критичністю'], ['title', 'За назвою']]
@@ -43,11 +49,35 @@ function toHash(state) {
   return text ? `#/?${text}` : '#/'
 }
 
-/** `defaultValue` is the "no filter" option; anything else is highlighted as an active filter. */
-function select(name, label, options, value, { extraClass = '', defaultValue = '' } = {}) {
-  const opts = options.map(([v, l]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')
-  return `<label class="fb-field ${extraClass}"><span class="sr-only">${esc(label)}</span>
-    <select data-filter="${name}" class="${value !== defaultValue ? 'is-set' : ''}" aria-label="${esc(label)}">${opts}</select></label>`
+const CHEVRON = '<svg class="icon chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>'
+
+/**
+ * Single-select filters, described once: the bar renders a button per filter and the popover lists `options`.
+ * `placeholder` is the button text while the default ("no filter") value is chosen.
+ */
+function selectFilters(state, meta) {
+  return {
+    section: { label: 'Розділ', placeholder: 'Усі розділи', extraClass: 'fb-section', defaultValue: '',
+      options: [{ value: '', label: 'Усі розділи' }, ...meta.sections.map((s) => ({ value: s.id, label: s.title }))] },
+    kind: { label: 'Тип', placeholder: 'Усі типи', defaultValue: '',
+      options: [{ value: '', label: 'Усі типи' }, ...Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))] },
+    severity: { label: 'Критичність', placeholder: 'Критичність', defaultValue: '',
+      options: [{ value: '', label: 'Будь-яка', dot: 'any' }, ...SEVERITIES.map((s) => ({ value: s, label: SEVERITY_LABEL[s], dot: s }))] },
+    sort: { label: 'Сортування', defaultValue: 'recent',
+      options: SORTS.map(([value, label]) => ({ value, label: value === 'recent' && state.q ? 'Релевантність' : label })) },
+  }
+}
+
+const filterValue = (state, name, filter) => state[name] || filter.defaultValue
+
+/** Trigger button: a non-default value is highlighted (like «Теги · N») and shows its label (+ severity dot). */
+function selectButton(name, filter, value) {
+  const option = filter.options.find((o) => o.value === value) ?? filter.options[0]
+  const isSet = value !== filter.defaultValue
+  const text = isSet || !filter.placeholder ? option.label : filter.placeholder
+  return `<button type="button" class="fb-btn ${filter.extraClass ?? ''} ${isSet ? 'is-set' : ''}" data-filter="${name}"
+    aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(`${filter.label}: ${option.label}`)}">
+    ${isSet ? dotHtml(option.dot) : ''}<span class="fb-btn-label">${esc(text)}</span>${CHEVRON}</button>`
 }
 
 const tagsLabel = (count) => (count ? `Теги · ${count}` : 'Теги')
@@ -56,22 +86,21 @@ function tagChips(tags) {
   return tags.map((t) => `<button type="button" class="fb-chip fb-tag-chip" data-remove-tag="${esc(t)}" title="Прибрати #${esc(t)} з фільтра" aria-label="Прибрати тег ${esc(t)}">#${esc(t)}<span aria-hidden="true">×</span></button>`).join('')
 }
 
-function filterBar(state, meta, view) {
+function filterBar(state, filters, view) {
   const tags = parseTagList(state.tag)
-  const sortOptions = SORTS.map(([v, l]) => [v, v === 'recent' && state.q ? 'Релевантність' : l])
+  const button = (name) => selectButton(name, filters[name], filterValue(state, name, filters[name]))
   const active = FILTER_KEYS.some((k) => state[k] && k !== 'sort')
   return `<div class="filterbar" role="toolbar" aria-label="Фільтри">
     ${state.q ? `<button type="button" class="fb-chip" data-clear="q" title="Прибрати пошук">Пошук: <b>${esc(state.q)}</b><span aria-hidden="true">×</span></button>` : ''}
-    ${select('section', 'Розділ', [['', 'Усі розділи'], ...meta.sections.map((s) => [s.id, s.title])], state.section, { extraClass: 'fb-section' })}
-    ${select('kind', 'Тип', [['', 'Усі типи'], ...Object.entries(KIND_LABEL)], state.kind)}
-    ${select('severity', 'Критичність', [['', 'Критичність'], ...SEVERITIES.map((s) => [s, SEVERITY_LABEL[s]])], state.severity)}
-    <button type="button" class="fb-tags-btn ${tags.length ? 'is-set' : ''}" id="tags-btn" aria-haspopup="dialog" aria-expanded="false">
+    ${button('section')}
+    ${button('kind')}
+    ${button('severity')}
+    <button type="button" class="fb-btn fb-tags-btn ${tags.length ? 'is-set' : ''}" id="tags-btn" aria-haspopup="dialog" aria-expanded="false">
       <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.6V3.5a1 1 0 0 1 1-1h5.1l5 5a1 1 0 0 1 0 1.4l-4.6 4.6a1 1 0 0 1-1.4 0z"/><circle cx="5.5" cy="5.5" r=".9"/></svg>
-      <span class="fb-tags-label">${tagsLabel(tags.length)}</span>
-      <svg class="icon chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>
+      <span class="fb-tags-label">${tagsLabel(tags.length)}</span>${CHEVRON}
     </button>
     ${tagChips(tags)}
-    ${select('sort', 'Сортування', sortOptions, state.sort || 'recent', { defaultValue: 'recent' })}
+    ${button('sort')}
     ${active ? '<button type="button" class="fb-reset" id="reset">Скинути</button>' : ''}
     <span class="fb-spacer"></span>
     <span class="fb-count" id="result-label" aria-live="polite"></span>
@@ -108,9 +137,10 @@ export async function renderHome(main, query, ctx) {
   const state = sanitizeFilters(requested, meta.sections.map((s) => s.id))
   const activeTags = parseTagList(state.tag)
   if (toHash(state) !== toHash(requested)) history.replaceState(null, '', toHash(state)) // keep the URL honest
+  const filters = selectFilters(state, meta)
 
   main.innerHTML = `<div class="page-head"><h1>${esc(pageTitle(state, sectionsById))}</h1></div>
-    ${filterBar(state, meta, view)}
+    ${filterBar(state, filters, view)}
     <div class="entries ${view}" id="entries"></div>
     <div class="empty" id="empty" role="status" hidden></div>
     <div class="load-more"><button type="button" class="btn" id="more" hidden>Показати ще</button></div>`
@@ -165,30 +195,61 @@ export async function renderHome(main, query, ctx) {
   }
 
   const bar = $('.filterbar', main)
-  bar.addEventListener('change', (event) => {
-    const name = event.target.dataset.filter
-    if (name) apply({ [name]: event.target.value })
-  })
-  // ---- tags: popover, removable chips, click-to-filter on rows ----
-  let popover = null
-  let pendingTags = null // selection inside an open (or just-closed, not yet applied) popover
+  let popover = null // the open filter popover (tags or a select) and its button's filter name
+  let popoverFor = ''
+  let pendingTags = null // selection inside an open (or just-closed, not yet applied) tags popover
   const baseTags = () => pendingTags ?? activeTags
+  const tagsPending = () => pendingTags !== null && !sameTagSet(pendingTags, activeTags)
+  const forgetPopover = () => { popover = null; popoverFor = '' }
+
+  // ---- single-select filters: type, severity, section, sort ----
+  function openSelect(trigger) {
+    const name = trigger.dataset.filter
+    const filter = filters[name]
+    popoverFor = name
+    popover = openSelectPopover({
+      anchor: trigger,
+      label: filter.label,
+      options: filter.options,
+      value: filterValue(state, name, filter),
+      onSelect: (value) => { refocusFilter = name; apply({ [name]: value }) },
+      onClose: forgetPopover,
+    })
+  }
+  function toggleSelect(trigger) {
+    const name = trigger.dataset.filter
+    if (popover && popoverFor === name) { popover.close(); return }
+    // The tags popover just closed on this pointerdown with a pending selection: it re-renders the page next,
+    // so ask the new page to open this filter instead of opening a menu that would vanish.
+    if (tagsPending()) { reopenFilter = name; return }
+    openSelect(trigger)
+  }
+  bar.addEventListener('keydown', (event) => {
+    const trigger = event.target.closest('[data-filter]')
+    if (!trigger || popover || !['ArrowDown', 'ArrowUp'].includes(event.key)) return
+    event.preventDefault() // ↓ / ↑ on a closed filter opens it, like a native <select>
+    openSelect(trigger)
+  })
+
+  // ---- tags: popover, removable chips, click-to-filter on rows ----
   const tagsBtn = $('#tags-btn', main)
   const applyTags = (tags, { refocus = false } = {}) => {
-    refocusTagsButton = refocus
+    if (refocus) refocusFilter = 'tags'
+    revealTags = true
     apply({ tag: serializeTags(tags) })
   }
-  tagsBtn.addEventListener('click', () => {
-    if (popover) { popover.close(); return }
+  function openTags() {
+    popoverFor = 'tags'
     popover = openTagPopover({
       anchor: tagsBtn,
       allTags: meta.tags,
       selected: activeTags,
       onChange: (tags) => { pendingTags = tags; $('.fb-tags-label', tagsBtn).textContent = tagsLabel(tags.length) },
       onApply: (tags) => applyTags(tags, { refocus: true }),
-      onClose: () => { popover = null }, // also fires when it closes itself (outside click / Esc / Tab)
+      onClose: forgetPopover, // also fires when it closes itself (outside click / Esc / Tab / another filter)
     })
-  })
+  }
+  tagsBtn.addEventListener('click', () => { if (popover && popoverFor === 'tags') popover.close(); else openTags() })
 
   $('#entries', main).addEventListener('click', (event) => {
     const tagEl = event.target.closest('.ei-tag')
@@ -201,6 +262,8 @@ export async function renderHome(main, query, ctx) {
   })
 
   bar.addEventListener('click', (event) => {
+    const trigger = event.target.closest('[data-filter]')
+    if (trigger) { toggleSelect(trigger); return }
     const removeTag = event.target.closest('[data-remove-tag]')
     if (removeTag) { applyTags(baseTags().filter((t) => t !== removeTag.dataset.removeTag)); return }
     const clear = event.target.closest('[data-clear]')
@@ -215,11 +278,22 @@ export async function renderHome(main, query, ctx) {
   })
   $('#more', main).addEventListener('click', () => { page += 1; load(true).catch(showError) })
 
-  // Phones: the bar scrolls sideways — restore where the user was, or reveal «Теги» + chips for a ?tag= link.
-  if (activeTags.length) bar.scrollLeft = Math.max(0, tagsBtn.offsetLeft - 12) // «Теги» + chips in view
+  // Phones: the bar scrolls sideways — keep where the user was; after a tag change or for a ?tag= link
+  // reveal «Теги» + chips; make sure a filter that gets focus or reopens is on screen.
+  if (activeTags.length && (revealTags || filterBarScroll === null)) bar.scrollLeft = Math.max(0, tagsBtn.offsetLeft - 12)
   else if (filterBarScroll !== null) bar.scrollLeft = filterBarScroll
   filterBarScroll = null
-  if (refocusTagsButton) { refocusTagsButton = false; tagsBtn.focus({ preventScroll: true }) }
+  revealTags = false
+  const focusName = reopenFilter || refocusFilter
+  const focusTarget = focusName === 'tags' ? tagsBtn : focusName ? $(`[data-filter="${focusName}"]`, bar) : null
+  if (focusTarget) {
+    const left = focusTarget.offsetLeft // .filterbar is the offsetParent (position: relative)
+    if (left < bar.scrollLeft || left + focusTarget.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = Math.max(0, left - 12)
+    if (reopenFilter) openSelect(focusTarget)
+    else focusTarget.focus({ preventScroll: true })
+  }
+  reopenFilter = ''
+  refocusFilter = ''
   await load().catch(showError)
-  return () => popover?.close({ apply: false }) // leaving the page discards an unapplied selection
+  return () => closeOpenPopover({ apply: false }) // leaving the page discards an unapplied tag selection
 }

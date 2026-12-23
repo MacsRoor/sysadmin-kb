@@ -15,7 +15,7 @@
   <a class="skip" href="#main">До вмісту</a>
   <header class="topbar">
     <a class="brand" href="#/" aria-label="Опорник — на головну">
-      <span class="brand-name">опорник</span><span class="brand-tag">v0.2.3</span>
+      <span class="brand-name">опорник</span><span class="brand-tag">v0.3.0</span>
     </a>
     <button class="search-trigger" id="open-palette" type="button" aria-haspopup="dialog">
       <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
@@ -41,13 +41,18 @@
 
   <div class="shell">
     <aside class="sidebar" id="sidebar" aria-label="Розділи"></aside>
-    <main id="main" tabindex="-1"></main>
+    <div class="content">
+      <main id="main" tabindex="-1"></main>
+      <footer class="footer">
+        <span>© 2026 Опорник</span>
+        <nav class="footer-links" aria-label="Правова інформація">
+          <a href="#/privacy">Конфіденційність</a>
+          <a href="#/terms">Умови використання</a>
+          <a href="mailto:support@opornyk.pp.ua">support@opornyk.pp.ua</a>
+        </nav>
+      </footer>
+    </div>
   </div>
-
-  <footer class="footer">
-    <span>опорник — база знань сисадміна</span>
-    <span>Перевіряйте команди перед запуском у продакшені.</span>
-  </footer>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <button class="rb-pill" id="rb-pill" type="button" hidden aria-label="Повернутися до чекліста"></button>

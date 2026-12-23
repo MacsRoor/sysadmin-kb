@@ -2,8 +2,8 @@ import type { Context } from 'hono'
 import type { AppEnv } from './types'
 
 /**
- * Edge cache for public GETs (Workers Cache API). Active on a custom domain; on *.workers.dev
- * `caches.default` is a no-op, so everything here silently falls through.
+ * Edge cache for public GETs (Workers Cache API), per Cloudflare data center, on the custom domain.
+ * Where `caches` is missing or a no-op (some local/test setups) everything here silently falls through.
  */
 export const EDGE_TTL_SECONDS = 120
 /** Sent by the admin UI for a while after a create/update/delete: "skip the edge copy, I just changed it". */

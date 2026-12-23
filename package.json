@@ -1,6 +1,6 @@
 {
   "name": "sysadmin-kb",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Sysadmin knowledge base on Cloudflare Workers + D1",
   "private": true,
   "type": "module",

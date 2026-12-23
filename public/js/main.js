@@ -7,6 +7,7 @@ import { initPalette, openPalette } from './palette.js'
 import { renderAdmin } from './views/admin.js'
 import { renderEntry } from './views/entry.js'
 import { renderHome } from './views/home.js'
+import { cleanLegalUrl, renderLegal } from './views/legal.js'
 import { renderTools } from './views/tools.js'
 
 const main = $('#main')
@@ -26,6 +27,7 @@ const ROUTES = [
   [/^\/$/, (m, q) => renderHome(main, q, ctx)],
   [/^\/e\/([a-z0-9-]+)$/, (m, q) => renderEntry(main, m[1], q, ctx)],
   [/^\/tools(?:\/(chmod|cidr|cron))?$/, (m) => renderTools(main, m[1] ?? 'chmod')],
+  [/^\/(privacy|terms)$/, (m) => renderLegal(main, m[1])],
   [/^\/admin(?:\/(new|edit)(?:\/([a-z0-9-]+))?)?$/, (m, q) => renderAdmin(main, { mode: m[1] ?? 'list', slug: m[2], query: q }, ctx)],
 ]
 
@@ -213,6 +215,9 @@ initPalette(ctx)
 $('#open-palette').addEventListener('click', () => openPalette())
 $('#help-open').addEventListener('click', () => $('#help').showModal())
 window.addEventListener('hashchange', () => { route(); main.focus({ preventScroll: true }) })
+// /privacy, /terms (clean links for the Google consent screen) → /#/privacy, /#/terms before the first route.
+const legalUrl = cleanLegalUrl(location.pathname, location.search, location.hash)
+if (legalUrl) history.replaceState(null, '', legalUrl)
 checkAuth() // silent: reveals admin-only controls only if a valid session/token exists
 renderSidebar()
 route()

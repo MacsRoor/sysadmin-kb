@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { authRoutes } from './auth/google'
-import { API_CSP, jsonError, NO_STORE } from './http'
+import { API_CSP, HSTS, jsonError, NO_STORE } from './http'
 import { rateLimit, requireAdmin } from './middleware/auth'
 import { adminRoutes } from './routes/admin'
 import { publicRoutes } from './routes/public'
@@ -14,6 +14,7 @@ app.use('/api/*', async (c, next) => {
   c.res = new Response(c.res.body, c.res)
   c.header('X-Content-Type-Options', 'nosniff')
   c.header('Content-Security-Policy', API_CSP)
+  if (new URL(c.req.url).protocol === 'https:') c.header('Strict-Transport-Security', HSTS)
   if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', NO_STORE)
 })
 

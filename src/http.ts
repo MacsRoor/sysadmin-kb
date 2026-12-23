@@ -6,6 +6,8 @@ export const PUBLIC_CACHE = 'public, max-age=60, stale-while-revalidate=600'
 export const NO_STORE = 'no-store'
 /** JSON API never renders HTML: forbid every resource type and framing. */
 export const API_CSP = "default-src 'none'; frame-ancestors 'none'"
+/** HTTPS only: over plain http (local `wrangler dev`) browsers ignore it anyway, and it must not stick to localhost. */
+export const HSTS = 'max-age=31536000; includeSubDomains'
 
 export function ok<T>(c: Context, data: T, meta?: Record<string, unknown>, status: ContentfulStatusCode = 200) {
   return c.json({ success: true, data, ...(meta ? { meta } : {}) }, status)

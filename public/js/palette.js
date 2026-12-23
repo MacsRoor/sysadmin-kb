@@ -10,6 +10,8 @@ const COMMANDS = [
   { title: 'Конструктор cron', hint: 'інструмент', href: '#/tools/cron', keys: 'cron crontab розклад таймер' },
   { title: 'Адмінка: новий запис', hint: 'g a', href: '#/admin/new', keys: 'admin адмін новий створити', adminOnly: true },
   { title: 'Головна', hint: 'g h', href: '#/', keys: 'home головна база' },
+  { title: 'Політика конфіденційності', hint: 'сторінка', href: '#/privacy', keys: 'privacy конфіденційність приватність cookie дані' },
+  { title: 'Умови використання', hint: 'сторінка', href: '#/terms', keys: 'terms умови відповідальність ліцензія disclaimer' },
 ]
 
 let dialog

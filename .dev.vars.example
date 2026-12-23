@@ -8,7 +8,7 @@ APP_ACCESS_TOKEN=REPLACE_WITH_LONG_RANDOM_STRING
 # Option 2: "Sign in with Google" (enabled only when all four are set)
 # Google Cloud Console -> APIs & Services -> Credentials -> OAuth client ID (Web application).
 # Authorized redirect URIs: http://localhost:8787/api/auth/google/callback
-#                           https://<your-worker>.workers.dev/api/auth/google/callback
+#                           https://opornyk.pp.ua/api/auth/google/callback
 GOOGLE_CLIENT_ID=REPLACE_ME.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=REPLACE_ME
 # >= 32 random characters; signs the session cookie (HMAC-SHA256). Changing it logs everyone out.

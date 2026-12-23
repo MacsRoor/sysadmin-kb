@@ -3,7 +3,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v0.2.3** · прод: https://sysadmin-kb.maxim-dud-17-39.workers.dev
+**v0.3.0** · прод: https://opornyk.pp.ua
 
 ## Можливості
 
@@ -60,16 +60,17 @@ public/
   index.html, css/app.css     оболонка і стилі (світла тема + темна за системою/перемикачем)
   js/main.js                  роутер, гарячі клавіші, копіювання
   js/auth-state.js            стан авторизації (показ/приховування адмін-елементів)
-  js/views/*.js               сторінки: home, entry, runbook, tools, admin
+  js/views/*.js               сторінки: home, entry, runbook, tools, admin, legal
   js/views/entry-item.js      рядок запису для списку й сітки (бібліотека, «Поруч у розділі»)
   js/views/popover-core.js    спільне ядро поповерів: один відкритий, розміщення в межах екрана, Esc / Ctrl+K
   js/views/select-popover.js  поповер одиночного вибору (розділ, тип, критичність, сортування)
   js/views/tag-popover.js     поповер «Теги»: пошук, мультивибір, клавіатура, застосування при закритті
+  js/views/legal.js           `#/privacy`, `#/terms` (+ чисті `/privacy`, `/terms` → hash); 0 запитів до Worker/D1
   js/tag-filter.js            чиста логіка фільтра тегів (розбір, ліміт 5, порядок у поповері)
   js/tools/*.js               логіка chmod / CIDR / cron
-  _headers                    CSP, Referrer/Permissions-Policy; CSS/JS з `max-age=0, must-revalidate`
+  _headers                    CSP, HSTS, Referrer/Permissions-Policy; CSS/JS з `max-age=0, must-revalidate`
                               (після деплою відвідувачі одразу отримують нові стилі; запити статики квоту не витрачають)
-tests/                        128 тестів: API, мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
+tests/                        135 тестів: API, HSTS, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 
@@ -87,7 +88,7 @@ wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 | `ALLOWED_ADMIN_EMAIL` | Дозволені Google-адреси через `,` або `;` |
 
 Google-вхід вмикається, лише коли задані всі чотири Google-змінні. Redirect URI в Google Cloud Console:
-`https://<worker>.workers.dev/api/auth/google/callback` і `http://localhost:8787/api/auth/google/callback`.
+`https://opornyk.pp.ua/api/auth/google/callback` (Authorized JavaScript origin: `https://opornyk.pp.ua`) і `http://localhost:8787/api/auth/google/callback`.
 
 Згенерувати випадкове значення: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
 

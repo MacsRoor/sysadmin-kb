@@ -4,6 +4,12 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
 
+  // Served only on the custom domain (zone opornyk.pp.ua on this account). The *.workers.dev subdomain is off:
+  // no duplicate copy of the site, no stray traffic to the old address. OAuth redirect URI, Origin checks and
+  // the __Host- cookie are all derived from the request URL, so nothing here hard-codes a host.
+  "routes": [{ "pattern": "opornyk.pp.ua", "custom_domain": true }],
+  "workers_dev": false,
+
   // UI (HTML/CSS/JS) is served by Workers Static Assets: these requests do NOT run the
   // Worker and do NOT count against the Free plan's 100k requests/day. Only /api/* runs code.
   "assets": {

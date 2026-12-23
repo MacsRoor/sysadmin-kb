@@ -3,7 +3,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v0.2.2** · прод: https://sysadmin-kb.maxim-dud-17-39.workers.dev
+**v0.2.3** · прод: https://sysadmin-kb.maxim-dud-17-39.workers.dev
 
 ## Можливості
 
@@ -49,7 +49,8 @@ seed.sql                      згенерований сід (не редагу
 src/
   index.ts                    Hono-застосунок, підключення маршрутів і middleware
   routes/public.ts            GET /api/meta, /api/entries, /api/entries/:slug (+ edge-кеш)
-  routes/admin.ts             POST/PUT/DELETE /api/admin/entries
+  routes/admin.ts             POST/PUT/DELETE /api/admin/entries (скидають edge-кеш /api/meta і запису)
+  edge-cache.ts               edge-кеш публічних GET: ключі, скидання після змін, X-KB-Fresh для адміна
   auth/google.ts              /api/auth/google, /callback, /me, /status, /logout
   auth/session.ts             підпис/перевірка cookie-сесії (HMAC-SHA256)
   middleware/auth.ts          requireAdmin (токен або сесія + CSRF-перевірка Origin), rate limit
@@ -68,7 +69,7 @@ public/
   js/tools/*.js               логіка chmod / CIDR / cron
   _headers                    CSP, Referrer/Permissions-Policy; CSS/JS з `max-age=0, must-revalidate`
                               (після деплою відвідувачі одразу отримують нові стилі; запити статики квоту не витрачають)
-tests/                        123 тести: API, мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, поповери, клієнтська логіка
+tests/                        128 тестів: API, мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 

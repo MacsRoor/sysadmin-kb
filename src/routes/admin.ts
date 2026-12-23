@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { ConflictError, UnknownSectionError, createEntry, deleteEntry, updateEntry } from '../db/entries'
+import { purgeEdge } from '../edge-cache'
 import { jsonError, ok } from '../http'
 import { type EntryInput, entryInputSchema, firstIssue, isValidSlug } from '../schemas'
 import type { AppEnv } from '../types'
@@ -32,6 +33,9 @@ async function parseEntry(c: Context<AppEnv>): Promise<ParseResult> {
   return { ok: true, data: parsed.data }
 }
 
+/** Edge copies every mutation can make stale: tag list + counters, and the entry page(s). */
+const stalePaths = (...slugs: string[]) => ['/api/meta', ...new Set(slugs).values()].map((p) => (p.startsWith('/') ? p : `/api/entries/${p}`))
+
 function writeError(c: Context<AppEnv>, error: unknown): Response {
   if (error instanceof ConflictError) return jsonError(c, 409, 'Запис із таким slug уже існує.')
   if (error instanceof UnknownSectionError) return jsonError(c, 400, 'section: такого розділу не існує.')
@@ -48,6 +52,7 @@ adminRoutes.post('/entries', async (c) => {
   } catch (error) {
     return writeError(c, error)
   }
+  await purgeEdge(c, stalePaths(input.data.slug))
   return ok(c, { slug: input.data.slug }, undefined, 201)
 })
 
@@ -62,11 +67,13 @@ adminRoutes.put('/entries/:slug', async (c) => {
   } catch (error) {
     return writeError(c, error)
   }
+  await purgeEdge(c, stalePaths(slug, input.data.slug)) // a renamed entry: old and new URL
   return ok(c, { slug: input.data.slug })
 })
 
 adminRoutes.delete('/entries/:slug', async (c) => {
   const slug = c.req.param('slug')
   if (!isValidSlug(slug) || !(await deleteEntry(c.env.DB, slug))) return jsonError(c, 404, 'Запис не знайдено.')
+  await purgeEdge(c, stalePaths(slug))
   return ok(c, { slug })
 })

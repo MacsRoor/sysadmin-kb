@@ -57,6 +57,13 @@ export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next()
 }
 
+/** Non-blocking variant of requireAdmin for public routes: is this request from an admin? (no D1 reads) */
+export async function isAdminRequest(c: Context<AppEnv>): Promise<boolean> {
+  const provided = readBearer(c.req.header('Authorization'))
+  if (provided) return Boolean(c.env.APP_ACCESS_TOKEN && tokensMatch(provided, c.env.APP_ACCESS_TOKEN))
+  return (await readSession(c)) !== null
+}
+
 export function rateLimit(pick: (env: AppEnv['Bindings']) => RateLimiter | undefined): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const limiter = pick(c.env)

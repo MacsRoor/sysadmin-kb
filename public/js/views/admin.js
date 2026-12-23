@@ -195,9 +195,9 @@ function stepRow(step, i, total) {
   return `<div class="step-row" data-i="${i}">
     <span class="num">${String(i + 1).padStart(2, '0')}</span>
     <div class="fields">
-      <input data-k="title" value="${esc(step.title)}" placeholder="Що зробити" aria-label="Крок ${i + 1}: назва" required>
-      <textarea data-k="details" rows="2" placeholder="Пояснення (необов'язково)">${esc(step.details)}</textarea>
-      <textarea data-k="command" rows="2" placeholder="Команда (необов'язково)" spellcheck="false">${esc(step.command)}</textarea>
+      <input data-k="title" name="step-${i}-title" value="${esc(step.title)}" placeholder="Що зробити" aria-label="Крок ${i + 1}: назва" required>
+      <textarea data-k="details" name="step-${i}-details" rows="2" placeholder="Пояснення (необов'язково)" aria-label="Крок ${i + 1}: пояснення">${esc(step.details)}</textarea>
+      <textarea data-k="command" name="step-${i}-command" rows="2" placeholder="Команда (необов'язково)" spellcheck="false" aria-label="Крок ${i + 1}: команда">${esc(step.command)}</textarea>
     </div>
     <div class="controls">
       <button type="button" class="btn small" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Вгору">↑</button>
@@ -214,12 +214,12 @@ async function renderEditor(main, slug, ctx) {
   let slugTouched = Boolean(existing)
 
   main.innerHTML = `<div class="crumbs"><a href="#/admin">адмінка</a> / ${existing ? `редагування ${esc(existing.slug)}` : 'новий запис'}</div>
-    <form id="editor" class="form-stack panel" novalidate>
+    <form id="editor" class="form-stack panel admin-form" novalidate>
       <div class="form-grid">
         <label class="field">Заголовок<input name="title" value="${esc(e.title)}" required maxlength="160"></label>
         <label class="field">Slug (URL)<input name="slug" value="${esc(e.slug)}" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="80"></label>
       </div>
-      <div class="form-grid">
+      <div class="form-grid meta-grid">
         <label class="field">Розділ<select name="section">${meta.sections.map((s) => `<option value="${esc(s.id)}" ${s.id === e.section ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}</select></label>
         <label class="field">Тип<select name="kind">${Object.entries(KIND_LABEL).map(([k, l]) => `<option value="${k}" ${k === e.kind ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field">Критичність<select name="severity">${SEVERITIES.map((s) => `<option ${s === e.severity ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
@@ -228,7 +228,7 @@ async function renderEditor(main, slug, ctx) {
       <label class="field">Короткий опис<textarea name="summary" rows="2" maxlength="400">${esc(e.summary)}</textarea></label>
       <div class="editor-split">
         <label class="field">Текст (Markdown)<textarea name="body" rows="22" spellcheck="false">${esc(e.body)}</textarea></label>
-        <div class="field"><span>Превʼю</span><div class="preview prose" id="preview"></div></div>
+        <div class="field preview-field"><span class="field-label" id="preview-label">Превʼю</span><div class="preview prose" id="preview" role="region" aria-labelledby="preview-label" data-empty="Попередній перегляд з’явиться тут…"></div></div>
       </div>
       <fieldset class="form-stack" id="steps-box"><legend class="side-title">Кроки runbook</legend>
         <div class="step-editor" id="steps"></div>

@@ -1,26 +1,27 @@
 import { Hono } from 'hono'
 import { getEntry, getMeta, listEntries } from '../db/entries'
+import { EDGE_TTL_SECONDS, FRESH_HEADER, edgeCache, edgeKey } from '../edge-cache'
 import { PUBLIC_CACHE, jsonError, ok } from '../http'
+import { isAdminRequest } from '../middleware/auth'
 import { firstIssue, isValidSlug, listQuerySchema } from '../schemas'
 import type { AppEnv } from '../types'
 
 export const publicRoutes = new Hono<AppEnv>()
 
-const EDGE_TTL_SECONDS = 120
-
 /**
- * Edge cache for public GETs via the Workers Cache API: repeat requests are served from the
- * Cloudflare colo without touching D1. Active on a custom domain; on *.workers.dev the Cache API
- * is a no-op, so this silently falls through. Key = URL with sorted query params.
+ * Edge cache for public GETs: repeat requests are served from the Cloudflare colo without touching D1.
+ * An admin who just changed content sends FRESH_HEADER: their request skips the (possibly stale) copy
+ * and stores the fresh one for everybody. Anonymous FRESH_HEADER is ignored, so visitors keep the cache.
  */
 publicRoutes.use('*', async (c, next) => {
-  const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default
+  const cache = edgeCache()
   if (c.req.method !== 'GET' || !cache) return next()
-  const url = new URL(c.req.url)
-  url.searchParams.sort()
-  const key = new Request(url.toString(), { method: 'GET' })
-  const hit = await cache.match(key)
-  if (hit) return hit
+  const key = edgeKey(c.req.url)
+  const bypass = c.req.header(FRESH_HEADER) === '1' && (await isAdminRequest(c))
+  if (!bypass) {
+    const hit = await cache.match(key)
+    if (hit) return hit
+  }
   await next()
   if (c.res.status !== 200) return
   const stored = new Response(c.res.clone().body, c.res)

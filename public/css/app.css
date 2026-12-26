@@ -331,6 +331,20 @@ label.field { display: grid; gap: 6px; font: 500 12.5px var(--sans); color: var(
 .step-title::before { counter-increment: step; content: counter(step, decimal-leading-zero); font: 500 11.5px var(--mono); color: var(--faint); margin-right: 8px; }
 .step.done .step-title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
 .step-time { font: 11.5px var(--mono); color: var(--faint); margin-left: 8px; }
+.rb-foot { display: grid; gap: 10px; padding: 14px 16px 16px; border-top: 1px solid var(--border); }
+.rb-foot .btn { justify-self: start; }
+.rb-note textarea { min-height: 72px; resize: vertical; font: 13.5px/1.5 var(--sans); }
+.rb-note .muted { font-weight: 400; }
+
+/* ---------- substitution variables ---------- */
+.vars-panel { max-width: 780px; margin: 18px 0 4px; padding: 12px 14px 14px; border: 1px solid var(--border); border-radius: var(--r); background: var(--bg-subtle); }
+.vars-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-bottom: 10px; }
+.vars-head h2 { flex: 1; margin: 0; font: 600 13.5px var(--sans); color: var(--text); }
+.vars-hint { order: 3; flex: 1 1 100%; color: var(--muted); font-size: 12.5px; }
+.vars-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 12px; }
+.var-field { gap: 4px; }
+.var-name { font: 500 12px var(--mono); color: var(--tk-var); }
+.var-field input { height: 34px; font-family: var(--mono); font-size: 13px; }
 .step-details { margin: 4px 0 0 26px; font-size: 13.5px; color: var(--muted); overflow-wrap: break-word; }
 .step .code { margin: 8px 0 0 26px; }
 .step .code code { font-size: 12.5px; }
@@ -394,6 +408,10 @@ label.field { display: grid; gap: 6px; font: 500 12.5px var(--sans); color: var(
 .field-label { font: 500 12.5px var(--sans); color: var(--text-2); }
 /* Preview: as tall as the Markdown textarea (same grid row), scrolls inside, placeholder while empty. */
 .editor-split { align-items: stretch; }
+.preview-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+/* One line, like the textarea's label, so preview and textarea stay the same height (v0.2.3 layout). */
+.preview-vars { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 400 12px var(--sans); color: var(--muted); }
+.preview-vars code { padding: 0 3px; font-size: 11.5px; color: var(--tk-var); }
 .preview-field { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px; min-width: 0; }
 .preview-field .preview { min-height: 240px; height: 100%; overflow-y: auto; }
 /* Side by side: the textarea alone sets the row height (size containment), a long preview scrolls inside. */

@@ -4,6 +4,7 @@ import { checkAuth, setLoggedOut } from '../auth-state.js'
 import { GOOGLE_LABEL, isGoogleBusy, markGoogleBusy } from '../google-login.js'
 import { $, debounce, esc, KIND_LABEL, kindBadge, severityBadge, slugify, toast } from '../dom.js'
 import { renderMarkdown } from '../markdown.js'
+import { entryVars } from '../template-vars.js'
 
 const SEVERITIES = ['info', 'low', 'medium', 'high', 'critical']
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -228,7 +229,7 @@ async function renderEditor(main, slug, ctx) {
       <label class="field">Короткий опис<textarea name="summary" rows="2" maxlength="400">${esc(e.summary)}</textarea></label>
       <div class="editor-split">
         <label class="field">Текст (Markdown)<textarea name="body" rows="22" spellcheck="false">${esc(e.body)}</textarea></label>
-        <div class="field preview-field"><span class="field-label" id="preview-label">Превʼю</span><div class="preview prose" id="preview" role="region" aria-labelledby="preview-label" data-empty="Попередній перегляд з’явиться тут…"></div></div>
+        <div class="field preview-field"><span class="field-label preview-head"><span id="preview-label">Превʼю</span><span class="preview-vars" id="preview-vars" aria-live="polite"></span></span><div class="preview prose" id="preview" role="region" aria-labelledby="preview-label" data-empty="Попередній перегляд з’явиться тут…"></div></div>
       </div>
       <fieldset class="form-stack" id="steps-box"><legend class="side-title">Кроки runbook</legend>
         <div class="step-editor" id="steps"></div>
@@ -240,7 +241,17 @@ async function renderEditor(main, slug, ctx) {
 
   const form = $('#editor', main)
   const field = (name) => form.elements.namedItem(name)
-  const paintPreview = () => { $('#preview', main).innerHTML = renderMarkdown(field('body').value) }
+  const paintPreview = () => {
+    const body = field('body').value
+    $('#preview', main).innerHTML = renderMarkdown(body)
+    // Placeholders show their defaults in the preview; list them so the author sees what is a variable.
+    const vars = entryVars({ markdown: [body, ...steps.map((s) => s.details)], code: steps.flatMap((s) => [s.title, s.command]) })
+    const host = $('#preview-vars', main)
+    host.innerHTML = vars.length
+      ? `змінні: ${vars.map((v) => `<code>{{${esc(v.name)}}}</code>${v.fallback ? ` = ${esc(v.fallback)}` : ' <span class="muted">(без значення)</span>'}`).join(', ')}`
+      : ''
+    host.title = vars.map((v) => `{{${v.name}}}${v.fallback ? ` = ${v.fallback}` : ''}`).join('\n') // full list on hover
+  }
   const paintSteps = () => {
     $('#steps-box', main).hidden = field('kind').value !== 'runbook'
     $('#steps', main).innerHTML = steps.map((s, i) => stepRow(s, i, steps.length)).join('')
@@ -248,7 +259,8 @@ async function renderEditor(main, slug, ctx) {
 
   field('title').addEventListener('input', () => { if (!slugTouched) field('slug').value = slugify(field('title').value) })
   field('slug').addEventListener('input', () => { slugTouched = true })
-  field('body').addEventListener('input', debounce(paintPreview, 200))
+  const repaintPreview = debounce(paintPreview, 200)
+  field('body').addEventListener('input', repaintPreview)
   field('kind').addEventListener('change', () => {
     if (field('kind').value === 'runbook' && steps.length === 0) steps = [{ title: '', details: '', command: '' }]
     paintSteps()
@@ -260,6 +272,7 @@ async function renderEditor(main, slug, ctx) {
     if (!row || !k) return
     const i = Number(row.dataset.i)
     steps = steps.map((s, idx) => (idx === i ? { ...s, [k]: event.target.value } : s))
+    repaintPreview() // step titles/commands/details can add variables
   })
   $('#steps', main).addEventListener('click', (event) => {
     const row = event.target.closest('.step-row')

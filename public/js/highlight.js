@@ -40,17 +40,34 @@ function combined(group) {
   return compiled[group]
 }
 
-export function highlight(code, lang = '') {
+/** Splits code into `{cls, text}` parts (cls '' = plain); joined texts always equal the input. */
+export function tokens(code, lang = '') {
   const group = LANG_GROUP[lang.toLowerCase()]
-  if (!group) return esc(code)
-  const re = combined(group)
-  let out = ''
+  if (!group) return [{ cls: '', text: code }]
+  const parts = []
   let last = 0
-  for (const match of code.matchAll(re)) {
+  for (const match of code.matchAll(combined(group))) {
     if (match[0] === '') continue
-    const name = Object.keys(match.groups).find((key) => match.groups[key] !== undefined)
-    out += esc(code.slice(last, match.index)) + `<span class="tk-${name}">${esc(match[0])}</span>`
+    if (match.index > last) parts.push({ cls: '', text: code.slice(last, match.index) })
+    parts.push({ cls: Object.keys(match.groups).find((key) => match.groups[key] !== undefined), text: match[0] })
     last = match.index + match[0].length
   }
-  return out + esc(code.slice(last))
+  if (last < code.length || !parts.length) parts.push({ cls: '', text: code.slice(last) })
+  return parts
+}
+
+export function highlight(code, lang = '') {
+  return tokens(code, lang).map(({ cls, text }) => (cls ? `<span class="tk-${cls}">${esc(text)}</span>` : esc(text))).join('')
+}
+
+/** Same output as highlight(), built with DOM nodes + textContent: for live updates of user-typed values. */
+export function highlightInto(element, code, lang = '') {
+  const doc = element.ownerDocument
+  element.replaceChildren(...tokens(code, lang).map(({ cls, text }) => {
+    if (!cls) return doc.createTextNode(text)
+    const span = doc.createElement('span')
+    span.className = `tk-${cls}`
+    span.textContent = text
+    return span
+  }))
 }

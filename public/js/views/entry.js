@@ -2,8 +2,10 @@
 import { api } from '../api.js'
 import { esc, formatDate, kindBadge, severityBadge } from '../dom.js'
 import { renderMarkdown } from '../markdown.js'
+import { entryVars } from '../template-vars.js'
 import { entryList } from './entry-item.js'
 import { mountRunbook } from './runbook.js'
+import { mountVarsPanel } from './vars-panel.js'
 
 function related(items, current, sectionsById) {
   const others = items.filter((e) => e.slug !== current).slice(0, 4)
@@ -38,6 +40,7 @@ export async function renderEntry(main, slug, query, ctx) {
         <span class="entry-tags">${entry.tags.map((t) => `<a class="chip" href="#/?tag=${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</span>
       </div>
     </header>
+    <div id="vars-host"></div>
     <div class="entry-layout ${isRunbook ? 'with-runbook' : ''}">
       <div class="prose">${renderMarkdown(entry.body)}</div>
       ${isRunbook ? '<div id="runbook-host"></div>' : ''}
@@ -46,7 +49,13 @@ export async function renderEntry(main, slug, query, ctx) {
     <div id="related"></div>
   </article>`
 
-  const stopRunbook = isRunbook ? mountRunbook(main.querySelector('#runbook-host'), entry) : null
+  // Placeholders live in fenced/inline code of the body and in runbook step commands/details.
+  const steps = isRunbook ? entry.steps : []
+  const vars = entryVars({ markdown: [entry.body, ...steps.map((s) => s.details)], code: steps.flatMap((s) => [s.title, s.command]) })
+  const article = main.querySelector('article')
+  let panel = { values: () => [], cleanup: () => {} }
+  const stopRunbook = isRunbook ? mountRunbook(main.querySelector('#runbook-host'), entry, { getVars: () => panel.values() }) : null
+  panel = mountVarsPanel(main.querySelector('#vars-host'), article, vars)
   api.list({ section: entry.section, limit: 5 })
     .then((r) => {
       const host = main.querySelector('#related')
@@ -57,6 +66,7 @@ export async function renderEntry(main, slug, query, ctx) {
 
   return () => {
     stopRunbook?.()
+    panel.cleanup()
     document.title = 'Опорник — база знань сисадміна'
   }
 }

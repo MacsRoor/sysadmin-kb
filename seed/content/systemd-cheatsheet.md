@@ -10,12 +10,12 @@ tags: systemd, journalctl, linux
 ## Сервіси
 
 ```bash
-systemctl status nginx              # стан, PID, останні рядки журналу
-systemctl restart nginx             # перезапуск
-systemctl reload nginx              # перечитати конфіг без розриву з'єднань
-systemctl enable --now nginx        # автозапуск + старт одразу
-systemctl disable --now nginx
-systemctl is-active nginx; systemctl is-enabled nginx
+systemctl status {{service|nginx}}              # стан, PID, останні рядки журналу
+systemctl restart {{service|nginx}}             # перезапуск
+systemctl reload {{service|nginx}}              # перечитати конфіг без розриву з'єднань
+systemctl enable --now {{service|nginx}}        # автозапуск + старт одразу
+systemctl disable --now {{service|nginx}}
+systemctl is-active {{service|nginx}}; systemctl is-enabled {{service|nginx}}
 ```
 
 ## Що зламалося
@@ -23,17 +23,17 @@ systemctl is-active nginx; systemctl is-enabled nginx
 ```bash
 systemctl --failed                  # усі юніти у стані failed
 systemctl list-units --type=service --state=running
-systemctl cat nginx                 # фактичний юніт з усіма drop-in
-systemctl show nginx -p Restart -p MainPID -p ExecMainStatus
+systemctl cat {{service|nginx}}                 # фактичний юніт з усіма drop-in
+systemctl show {{service|nginx}} -p Restart -p MainPID -p ExecMainStatus
 systemctl reset-failed              # прибрати failed-статуси після фіксу
 ```
 
 ## Журнали
 
 ```bash
-journalctl -u nginx -f                       # хвіст журналу сервісу
-journalctl -u nginx --since "15 min ago"
-journalctl -u nginx -b -p err                # з поточного завантаження, лише помилки
+journalctl -u {{service|nginx}} -f                       # хвіст журналу сервісу
+journalctl -u {{service|nginx}} --since "15 min ago"
+journalctl -u {{service|nginx}} -b -p err                # з поточного завантаження, лише помилки
 journalctl -k -b -1                          # ядро з ПОПЕРЕДНЬОГО завантаження (після краху)
 journalctl _PID=1234
 journalctl --disk-usage
@@ -45,6 +45,6 @@ sudo journalctl --vacuum-size=500M           # обрізати журнал д�
 ## Перевизначення без редагування пакетного юніта
 
 ```bash
-sudo systemctl edit nginx    # створює /etc/systemd/system/nginx.service.d/override.conf
+sudo systemctl edit {{service|nginx}}    # створює /etc/systemd/system/{{service|nginx}}.service.d/override.conf
 sudo systemctl daemon-reload
 ```

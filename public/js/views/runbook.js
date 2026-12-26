@@ -1,9 +1,11 @@
-// Interactive runbook checklist: per-browser progress, incident timer, copyable incident report.
-import { $, $$, copyText, esc, store, toast } from '../dom.js'
+// Interactive runbook checklist: per-browser progress, incident timer, engineer's note, copyable incident report.
+import { $, $$, copyText, debounce, esc, store, toast } from '../dom.js'
 import { codeBlock, renderInline } from '../markdown.js'
+import { hasVars, substitute } from '../template-vars.js'
 
 const key = (slug) => `kb.runbook.${slug}`
-const blank = () => ({ startedAt: null, stoppedAt: null, checked: {} })
+const blank = () => ({ startedAt: null, stoppedAt: null, checked: {}, note: '' })
+export const MAX_NOTE_LENGTH = 2000
 
 const pad = (n) => String(n).padStart(2, '0')
 export function formatDuration(ms) {
@@ -12,34 +14,49 @@ export function formatDuration(ms) {
 }
 const clock = (ts) => new Date(ts).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })
 
-export function buildReport(entry, state, now = Date.now()) {
+const utc = (ts) => `${new Date(ts).toISOString().slice(0, 19).replace('T', ' ')} UTC`
+const stamp = (ts) => `${new Date(ts).toLocaleString('uk-UA')} (${utc(ts)})`
+
+/**
+ * Ticket-ready Markdown summary. `options.url` links back to the runbook; `options.vars` lists the
+ * substitution values in use ([{ name, value }]). Empty sections are left out.
+ */
+export function buildReport(entry, state, now = Date.now(), options = {}) {
   const done = entry.steps.filter((s) => state.checked[s.position]).length
-  const started = state.startedAt ? new Date(state.startedAt).toLocaleString('uk-UA') : '—'
   const duration = state.startedAt ? formatDuration((state.stoppedAt ?? now) - state.startedAt) : '—'
-  const lines = entry.steps.map((s) => {
+  const vars = (options.vars ?? []).filter((v) => v.value)
+  const values = Object.fromEntries(vars.map((v) => [v.name, v.value]))
+  const title = (s) => substitute(s.title, values)
+  const steps = entry.steps.map((s) => {
     const at = state.checked[s.position]
-    return at ? `- [x] ${clock(at)} ${s.title}` : `- [ ] ${s.title}`
+    return at ? `- [x] ${clock(at)} ${title(s)}` : `- [ ] ${title(s)}`
   })
+  const note = String(state.note ?? '').trim()
   return [
     `### Інцидент: ${entry.title}`,
-    `Початок: ${started} · Тривалість: ${duration} · Виконано: ${done}/${entry.steps.length}`,
+    `Початок: ${state.startedAt ? stamp(state.startedAt) : '—'} · Тривалість: ${duration} · Виконано: ${done}/${entry.steps.length}`,
+    `Звіт сформовано: ${stamp(now)}`,
     '',
-    ...lines,
+    '#### Кроки',
+    ...steps,
+    ...(vars.length ? ['', '#### Параметри', ...vars.map((v) => `- \`${v.name}\` = \`${v.value}\``)] : []),
+    ...(note ? ['', '#### Нотатка інженера', note] : []),
+    ...(options.url ? ['', `Runbook: ${options.url}`] : []),
   ].join('\n')
 }
 
 function stepHtml(step, checkedAt) {
   return `<li class="step ${checkedAt ? 'done' : ''}" data-pos="${step.position}">
     <label><input type="checkbox" data-step="${step.position}" ${checkedAt ? 'checked' : ''}>
-      <span><span class="step-title">${esc(step.title)}</span><span class="step-time">${checkedAt ? esc(clock(checkedAt)) : ''}</span></span>
+      <span><span class="step-title"${hasVars(step.title) ? ` data-tpl="${esc(step.title)}"` : ''}>${esc(substitute(step.title))}</span><span class="step-time">${checkedAt ? esc(clock(checkedAt)) : ''}</span></span>
     </label>
     ${step.details ? `<p class="step-details">${renderInline(step.details)}</p>` : ''}
     ${step.command ? codeBlock(step.command, 'bash') : ''}
   </li>`
 }
 
-/** Renders into `host`; returns a cleanup function that stops the timer. */
-export function mountRunbook(host, entry) {
+/** Renders into `host`; `getVars` returns the substitution values for the report. Returns a cleanup function. */
+export function mountRunbook(host, entry, { getVars = () => [] } = {}) {
   let state = { ...blank(), ...store.get(key(entry.slug), {}) }
   host.innerHTML = `<section class="runbook" aria-label="Чекліст runbook">
     <div class="runbook-head">
@@ -49,10 +66,16 @@ export function mountRunbook(host, entry) {
       <div class="runbook-actions">
         <button type="button" class="btn small primary" id="rb-start"></button>
         <button type="button" class="btn small" id="rb-report">⧉ звіт</button>
-        <button type="button" class="btn small danger" id="rb-reset" title="Скинути галочки й таймер">скинути</button>
+        <button type="button" class="btn small danger" id="rb-reset" title="Скинути галочки, таймер і нотатку">скинути</button>
       </div>
     </div>
     <ol class="steps">${entry.steps.map((s) => stepHtml(s, state.checked[s.position])).join('')}</ol>
+    <div class="rb-foot">
+      <label class="field rb-note">Нотатка інженера <span class="muted">(зберігається лише в цьому браузері)</span>
+        <textarea id="rb-note" name="rb-note" rows="3" maxlength="${MAX_NOTE_LENGTH}" placeholder="Що з’ясували, що зробили, наступні кроки…" spellcheck="true"></textarea>
+      </label>
+      <button type="button" class="btn primary" id="rb-export">⧉ Скопіювати звіт інциденту</button>
+    </div>
   </section>`
 
   const save = (next) => { state = next; store.set(key(entry.slug), state) }
@@ -90,10 +113,19 @@ export function mountRunbook(host, entry) {
     paint()
   })
 
-  $('#rb-report', host).addEventListener('click', async () => {
-    const copied = await copyText(buildReport(entry, state))
+  const note = $('#rb-note', host)
+  note.value = String(state.note ?? '').slice(0, MAX_NOTE_LENGTH)
+  const saveNote = debounce(() => save({ ...state, note: note.value.slice(0, MAX_NOTE_LENGTH) }), 300)
+  note.addEventListener('input', saveNote)
+
+  const copyReport = async () => {
+    const url = `${location.origin}/#/e/${encodeURIComponent(entry.slug)}`
+    const report = buildReport(entry, { ...state, note: note.value.slice(0, MAX_NOTE_LENGTH) }, Date.now(), { url, vars: getVars() })
+    const copied = await copyText(report)
     toast(copied ? 'Звіт скопійовано — вставте в тікет або чат' : 'Не вдалося скопіювати', copied ? 'ok' : 'error')
-  })
+  }
+  $('#rb-report', host).addEventListener('click', copyReport)
+  $('#rb-export', host).addEventListener('click', copyReport)
 
   const resetButton = $('#rb-reset', host)
   resetButton.addEventListener('click', () => {
@@ -104,6 +136,7 @@ export function mountRunbook(host, entry) {
       return
     }
     save(blank())
+    note.value = ''
     $$('input[data-step]', host).forEach((box) => { box.checked = false })
     $$('.step', host).forEach((li) => { li.classList.remove('done'); $('.step-time', li).textContent = '' })
     resetButton.classList.remove('armed')

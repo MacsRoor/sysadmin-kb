@@ -69,6 +69,135 @@ volumes:
 ```bash
 docker compose config --quiet && echo OK
 ```');
+UPDATE entries SET title = 'Шаблон docker-compose для продакшену', summary = 'Healthcheck, ліміти ресурсів, ротація логів, non-root, read-only FS і секрети поза образом.', body = '```yaml
+services:
+  api:
+    image: registry.example.com/api:1.4.2      # фіксований тег, не latest
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    env_file: .env                              # не комітити в git
+    ports:
+      - "127.0.0.1:8080:8080"                   # лише локально, назовні — через reverse proxy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      retries: 5
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
+
+volumes:
+  pgdata:
+```
+
+## Чому так
+
+- **`127.0.0.1:8080`** — Docker обходить ufw/nftables для опублікованих портів. Публікуйте на localhost.
+- **Ротація логів** — без неї json-логи рано чи пізно заповнять диск.
+- **`depends_on: condition: service_healthy`** — API не стартує, поки БД не готова.
+
+```bash
+docker compose config --quiet && echo OK
+```' WHERE slug = 'compose-production-template' AND created_at = updated_at AND (title IS NOT 'Шаблон docker-compose для продакшену' OR summary IS NOT 'Healthcheck, ліміти ресурсів, ротація логів, non-root, read-only FS і секрети поза образом.' OR body IS NOT '```yaml
+services:
+  api:
+    image: registry.example.com/api:1.4.2      # фіксований тег, не latest
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    env_file: .env                              # не комітити в git
+    ports:
+      - "127.0.0.1:8080:8080"                   # лише локально, назовні — через reverse proxy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      retries: 5
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
+
+volumes:
+  pgdata:
+```
+
+## Чому так
+
+- **`127.0.0.1:8080`** — Docker обходить ufw/nftables для опублікованих портів. Публікуйте на localhost.
+- **Ротація логів** — без неї json-логи рано чи пізно заповнять диск.
+- **`depends_on: condition: service_healthy`** — API не стартує, поки БД не готова.
+
+```bash
+docker compose config --quiet && echo OK
+```');
 INSERT OR IGNORE INTO tags (name) VALUES ('docker');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'compose-production-template' AND t.name = 'docker' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('compose');
@@ -102,6 +231,59 @@ docker system df
 sudo apt clean                           # кеш пакетів Debian/Ubuntu
 sudo find /tmp -type f -mtime +7 -delete
 ```');
+UPDATE entries SET title = 'Куди подівся диск — du, df, inode та видалені файли', summary = 'Швидко знайти, що з''їло місце, включно з видаленими, але відкритими файлами та вичерпаними inode.', body = '```bash
+df -hT                                    # заповненість файлових систем
+df -i                                     # inode! 100% IUse% = "No space left", хоча місце є
+sudo du -xh --max-depth=1 / | sort -h     # найбільші каталоги в межах однієї ФС
+sudo du -xh /var --max-depth=2 | sort -h | tail -20
+sudo ncdu -x /                            # інтерактивно (apt install ncdu)
+```
+
+## Файл видалили, а місце не звільнилось
+
+Процес досі тримає дескриптор:
+
+```bash
+sudo lsof -nP +L1 | grep -i deleted
+# звільнити без рестарту процесу — обнулити файл через дескриптор:
+sudo truncate -s 0 /proc/<PID>/fd/<FD>
+```
+
+## Типові пожирачі місця
+
+```bash
+sudo journalctl --disk-usage
+sudo find /var/log -type f -size +100M -exec ls -lh {} \;
+docker system df
+sudo apt clean                           # кеш пакетів Debian/Ubuntu
+sudo find /tmp -type f -mtime +7 -delete
+```' WHERE slug = 'disk-space-cheatsheet' AND created_at = updated_at AND (title IS NOT 'Куди подівся диск — du, df, inode та видалені файли' OR summary IS NOT 'Швидко знайти, що з''їло місце, включно з видаленими, але відкритими файлами та вичерпаними inode.' OR body IS NOT '```bash
+df -hT                                    # заповненість файлових систем
+df -i                                     # inode! 100% IUse% = "No space left", хоча місце є
+sudo du -xh --max-depth=1 / | sort -h     # найбільші каталоги в межах однієї ФС
+sudo du -xh /var --max-depth=2 | sort -h | tail -20
+sudo ncdu -x /                            # інтерактивно (apt install ncdu)
+```
+
+## Файл видалили, а місце не звільнилось
+
+Процес досі тримає дескриптор:
+
+```bash
+sudo lsof -nP +L1 | grep -i deleted
+# звільнити без рестарту процесу — обнулити файл через дескриптор:
+sudo truncate -s 0 /proc/<PID>/fd/<FD>
+```
+
+## Типові пожирачі місця
+
+```bash
+sudo journalctl --disk-usage
+sudo find /var/log -type f -size +100M -exec ls -lh {} \;
+docker system df
+sudo apt clean                           # кеш пакетів Debian/Ubuntu
+sudo find /tmp -type f -mtime +7 -delete
+```');
 INSERT OR IGNORE INTO tags (name) VALUES ('disk');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'disk-space-cheatsheet' AND t.name = 'disk' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('linux');
@@ -109,6 +291,71 @@ INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entri
 INSERT OR IGNORE INTO tags (name) VALUES ('storage');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'disk-space-cheatsheet' AND t.name = 'storage' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('dns-debugging', 'network', 'cheatsheet', 'medium', 'Діагностика DNS — dig, resolvectl, трасування делегування', 'Як зрозуміти, хто бреше — локальний резолвер, кеш, авторитетний сервер чи делегування.', '## Базові запити
+
+```bash
+dig example.com +short
+dig example.com A AAAA MX TXT +noall +answer
+dig @1.1.1.1 example.com              # обійти локальний резолвер
+dig @ns1.example.com example.com      # спитати авторитетний сервер напряму
+dig -x 203.0.113.10 +short            # зворотний запис (PTR)
+dig example.com +trace                # повний шлях від root-серверів
+```
+
+## Хто резолвить на цьому сервері
+
+```bash
+resolvectl status                      # DNS-сервери по інтерфейсах (systemd-resolved)
+resolvectl query example.com
+sudo resolvectl flush-caches
+cat /etc/resolv.conf                   # 127.0.0.53 = systemd-resolved stub
+getent hosts example.com               # як резолвить сама система (з /etc/hosts і nsswitch)
+```
+
+## Типові симптоми
+
+- **`dig` працює, а програма — ні**: перевірте `/etc/hosts` і `/etc/nsswitch.conf` через `getent`.
+- **Різні відповіді від різних резолверів**: зміна ще не поширилась — дивіться TTL у відповіді.
+- **`SERVFAIL`**: часто зламаний DNSSEC. Перевірте `dig example.com +cd` (без валідації) — якщо так працює, проблема в підписах.
+- **NXDOMAIN для піддомену**: перевірте NS-делегування через `+trace`.
+
+## Перевірка поширення
+
+```bash
+for ns in 1.1.1.1 8.8.8.8 9.9.9.9; do echo -n "$ns: "; dig @$ns example.com +short; done
+```');
+UPDATE entries SET title = 'Діагностика DNS — dig, resolvectl, трасування делегування', summary = 'Як зрозуміти, хто бреше — локальний резолвер, кеш, авторитетний сервер чи делегування.', body = '## Базові запити
+
+```bash
+dig example.com +short
+dig example.com A AAAA MX TXT +noall +answer
+dig @1.1.1.1 example.com              # обійти локальний резолвер
+dig @ns1.example.com example.com      # спитати авторитетний сервер напряму
+dig -x 203.0.113.10 +short            # зворотний запис (PTR)
+dig example.com +trace                # повний шлях від root-серверів
+```
+
+## Хто резолвить на цьому сервері
+
+```bash
+resolvectl status                      # DNS-сервери по інтерфейсах (systemd-resolved)
+resolvectl query example.com
+sudo resolvectl flush-caches
+cat /etc/resolv.conf                   # 127.0.0.53 = systemd-resolved stub
+getent hosts example.com               # як резолвить сама система (з /etc/hosts і nsswitch)
+```
+
+## Типові симптоми
+
+- **`dig` працює, а програма — ні**: перевірте `/etc/hosts` і `/etc/nsswitch.conf` через `getent`.
+- **Різні відповіді від різних резолверів**: зміна ще не поширилась — дивіться TTL у відповіді.
+- **`SERVFAIL`**: часто зламаний DNSSEC. Перевірте `dig example.com +cd` (без валідації) — якщо так працює, проблема в підписах.
+- **NXDOMAIN для піддомену**: перевірте NS-делегування через `+trace`.
+
+## Перевірка поширення
+
+```bash
+for ns in 1.1.1.1 8.8.8.8 9.9.9.9; do echo -n "$ns: "; dig @$ns example.com +short; done
+```' WHERE slug = 'dns-debugging' AND created_at = updated_at AND (title IS NOT 'Діагностика DNS — dig, resolvectl, трасування делегування' OR summary IS NOT 'Як зрозуміти, хто бреше — локальний резолвер, кеш, авторитетний сервер чи делегування.' OR body IS NOT '## Базові запити
 
 ```bash
 dig example.com +short
@@ -188,11 +435,161 @@ docker compose config            # фінальний конфіг з підст
 docker compose up -d --remove-orphans
 docker compose pull && docker compose up -d
 ```');
+UPDATE entries SET title = 'Docker — команди на кожен день', summary = 'Контейнери, логи, exec, інспекція, мережі та ресурси одним списком.', body = '## Контейнери
+
+```bash
+docker ps -a --format ''table {{.Names}}\t{{.Status}}\t{{.Ports}}''
+docker logs -f --tail 100 app
+docker logs --since 10m app 2>&1 | grep -i error
+docker exec -it app sh                          # або bash
+docker inspect app --format ''{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}''
+docker inspect app --format ''{{json .NetworkSettings.Networks}}''
+docker stats --no-stream                        # CPU/RAM усіх контейнерів
+docker top app
+```
+
+## Образи
+
+```bash
+docker images --format ''table {{.Repository}}:{{.Tag}}\t{{.Size}}''
+docker history --no-trunc image:tag            # з чого складається образ
+docker pull image:tag && docker compose up -d   # оновлення
+```
+
+## Мережі й томи
+
+```bash
+docker network ls
+docker network inspect bridge
+docker volume ls
+docker run --rm -v myvol:/data alpine ls -la /data   # заглянути в том
+```
+
+## Compose
+
+```bash
+docker compose ps
+docker compose logs -f api
+docker compose config            # фінальний конфіг з підставленими змінними
+docker compose up -d --remove-orphans
+docker compose pull && docker compose up -d
+```' WHERE slug = 'docker-cheatsheet' AND created_at = updated_at AND (title IS NOT 'Docker — команди на кожен день' OR summary IS NOT 'Контейнери, логи, exec, інспекція, мережі та ресурси одним списком.' OR body IS NOT '## Контейнери
+
+```bash
+docker ps -a --format ''table {{.Names}}\t{{.Status}}\t{{.Ports}}''
+docker logs -f --tail 100 app
+docker logs --since 10m app 2>&1 | grep -i error
+docker exec -it app sh                          # або bash
+docker inspect app --format ''{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}''
+docker inspect app --format ''{{json .NetworkSettings.Networks}}''
+docker stats --no-stream                        # CPU/RAM усіх контейнерів
+docker top app
+```
+
+## Образи
+
+```bash
+docker images --format ''table {{.Repository}}:{{.Tag}}\t{{.Size}}''
+docker history --no-trunc image:tag            # з чого складається образ
+docker pull image:tag && docker compose up -d   # оновлення
+```
+
+## Мережі й томи
+
+```bash
+docker network ls
+docker network inspect bridge
+docker volume ls
+docker run --rm -v myvol:/data alpine ls -la /data   # заглянути в том
+```
+
+## Compose
+
+```bash
+docker compose ps
+docker compose logs -f api
+docker compose config            # фінальний конфіг з підставленими змінними
+docker compose up -d --remove-orphans
+docker compose pull && docker compose up -d
+```');
 INSERT OR IGNORE INTO tags (name) VALUES ('docker');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'docker-cheatsheet' AND t.name = 'docker' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('containers');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'docker-cheatsheet' AND t.name = 'containers' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('docker-disk-cleanup', 'docker', 'cheatsheet', 'medium', 'Docker з''їв диск — безпечне прибирання', 'Що саме займає місце, як чистити без втрати даних і як не допустити повторення.', '## Що займає місце
+
+```bash
+docker system df -v
+sudo du -sh /var/lib/docker/* | sort -h
+sudo find /var/lib/docker/containers -name ''*-json.log'' -size +100M -exec ls -lh {} \;
+```
+
+## Від безпечного до радикального
+
+```bash
+docker image prune                 # лише dangling-образи (<none>)
+docker container prune             # зупинені контейнери
+docker builder prune --keep-storage 5GB
+docker image prune -a --filter "until=168h"   # невикористані образи, старші за 7 днів
+```
+
+> `docker system prune -a --volumes` видаляє і **невикористані томи** — тобто, можливо, дані БД зупиненого контейнера. Не запускайте це на продакшені навмання.
+
+## Величезний лог контейнера
+
+```bash
+sudo truncate -s 0 $(docker inspect --format=''{{.LogPath}}'' app)
+```
+
+Назавжди — ротація в `/etc/docker/daemon.json` (діє для нових контейнерів):
+
+```json
+{
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "10m", "max-file": "3" }
+}
+```
+
+```bash
+sudo systemctl restart docker
+```');
+UPDATE entries SET title = 'Docker з''їв диск — безпечне прибирання', summary = 'Що саме займає місце, як чистити без втрати даних і як не допустити повторення.', body = '## Що займає місце
+
+```bash
+docker system df -v
+sudo du -sh /var/lib/docker/* | sort -h
+sudo find /var/lib/docker/containers -name ''*-json.log'' -size +100M -exec ls -lh {} \;
+```
+
+## Від безпечного до радикального
+
+```bash
+docker image prune                 # лише dangling-образи (<none>)
+docker container prune             # зупинені контейнери
+docker builder prune --keep-storage 5GB
+docker image prune -a --filter "until=168h"   # невикористані образи, старші за 7 днів
+```
+
+> `docker system prune -a --volumes` видаляє і **невикористані томи** — тобто, можливо, дані БД зупиненого контейнера. Не запускайте це на продакшені навмання.
+
+## Величезний лог контейнера
+
+```bash
+sudo truncate -s 0 $(docker inspect --format=''{{.LogPath}}'' app)
+```
+
+Назавжди — ротація в `/etc/docker/daemon.json` (діє для нових контейнерів):
+
+```json
+{
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "10m", "max-file": "3" }
+}
+```
+
+```bash
+sudo systemctl restart docker
+```' WHERE slug = 'docker-disk-cleanup' AND created_at = updated_at AND (title IS NOT 'Docker з''їв диск — безпечне прибирання' OR summary IS NOT 'Що саме займає місце, як чистити без втрати даних і як не допустити повторення.' OR body IS NOT '## Що займає місце
 
 ```bash
 docker system df -v
@@ -236,6 +633,75 @@ INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entri
 INSERT OR IGNORE INTO tags (name) VALUES ('cleanup');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'docker-disk-cleanup' AND t.name = 'cleanup' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('fail2ban-quickstart', 'security', 'article', 'medium', 'fail2ban для SSH і nginx за 5 хвилин', 'Мінімальний jail.local, бан із прогресивним часом і команди для розбану колеги, який помилився паролем.', '```bash
+sudo apt install fail2ban
+```
+
+## /etc/fail2ban/jail.local
+
+```ini
+[DEFAULT]
+bantime = 1h
+bantime.increment = true
+bantime.maxtime = 1w
+findtime = 10m
+maxretry = 5
+ignoreip = 127.0.0.1/8 ::1 10.0.0.0/24
+backend = systemd
+banaction = nftables-multiport
+
+[sshd]
+enabled = true
+
+[nginx-limit-req]
+enabled = true
+logpath = /var/log/nginx/error.log
+backend = auto
+```
+
+```bash
+sudo systemctl enable --now fail2ban
+sudo fail2ban-client status
+sudo fail2ban-client status sshd
+sudo fail2ban-client set sshd unbanip 198.51.100.7
+sudo fail2ban-regex /var/log/nginx/error.log /etc/fail2ban/filter.d/nginx-limit-req.conf
+```
+
+> `ignoreip` — завжди додавайте адмінські мережі, інакше одного дня забаните себе.');
+UPDATE entries SET title = 'fail2ban для SSH і nginx за 5 хвилин', summary = 'Мінімальний jail.local, бан із прогресивним часом і команди для розбану колеги, який помилився паролем.', body = '```bash
+sudo apt install fail2ban
+```
+
+## /etc/fail2ban/jail.local
+
+```ini
+[DEFAULT]
+bantime = 1h
+bantime.increment = true
+bantime.maxtime = 1w
+findtime = 10m
+maxretry = 5
+ignoreip = 127.0.0.1/8 ::1 10.0.0.0/24
+backend = systemd
+banaction = nftables-multiport
+
+[sshd]
+enabled = true
+
+[nginx-limit-req]
+enabled = true
+logpath = /var/log/nginx/error.log
+backend = auto
+```
+
+```bash
+sudo systemctl enable --now fail2ban
+sudo fail2ban-client status
+sudo fail2ban-client status sshd
+sudo fail2ban-client set sshd unbanip 198.51.100.7
+sudo fail2ban-regex /var/log/nginx/error.log /etc/fail2ban/filter.d/nginx-limit-req.conf
+```
+
+> `ignoreip` — завжди додавайте адмінські мережі, інакше одного дня забаните себе.' WHERE slug = 'fail2ban-quickstart' AND created_at = updated_at AND (title IS NOT 'fail2ban для SSH і nginx за 5 хвилин' OR summary IS NOT 'Мінімальний jail.local, бан із прогресивним часом і команди для розбану колеги, який помилився паролем.' OR body IS NOT '```bash
 sudo apt install fail2ban
 ```
 
@@ -314,6 +780,77 @@ sudo tcpdump -ni any host 10.0.0.5 and port 443
 sudo tcpdump -ni eth0 ''tcp[tcpflags] & (tcp-syn|tcp-rst) != 0''   # SYN/RST
 sudo tcpdump -ni eth0 -w /tmp/cap.pcap -c 10000   # у файл для Wireshark
 ```');
+UPDATE entries SET title = 'ip, ss, tcpdump — сучасна мережева шпаргалка', summary = 'Інтерфейси, маршрути, слухаючі порти та захоплення трафіку без застарілих ifconfig і netstat.', body = '## Інтерфейси та маршрути
+
+```bash
+ip -br a                         # коротко: інтерфейс, стан, адреси
+ip -br link
+ip r                             # таблиця маршрутизації
+ip r get 8.8.8.8                 # яким маршрутом і з якої адреси піде пакет
+ip neigh                         # ARP/NDP-таблиця
+ip -s link show eth0             # лічильники помилок і drop
+```
+
+## Сокети
+
+```bash
+ss -tulpn                        # хто слухає TCP/UDP-порти (з процесами)
+ss -tn state established ''( dport = :443 or sport = :443 )''
+ss -s                            # зведення: скільки TIME-WAIT, ESTAB
+ss -tnp | grep 5432              # підключення до PostgreSQL
+```
+
+## Перевірка доступності
+
+```bash
+nc -zv 10.0.0.5 5432             # чи відкритий порт
+curl -sv -o /dev/null https://example.com    # TLS + HTTP-заголовки
+mtr -rwzc 50 8.8.8.8             # втрати по хопах
+```
+
+## tcpdump
+
+```bash
+sudo tcpdump -ni eth0 port 53                     # DNS
+sudo tcpdump -ni any host 10.0.0.5 and port 443
+sudo tcpdump -ni eth0 ''tcp[tcpflags] & (tcp-syn|tcp-rst) != 0''   # SYN/RST
+sudo tcpdump -ni eth0 -w /tmp/cap.pcap -c 10000   # у файл для Wireshark
+```' WHERE slug = 'ip-ss-tcpdump' AND created_at = updated_at AND (title IS NOT 'ip, ss, tcpdump — сучасна мережева шпаргалка' OR summary IS NOT 'Інтерфейси, маршрути, слухаючі порти та захоплення трафіку без застарілих ifconfig і netstat.' OR body IS NOT '## Інтерфейси та маршрути
+
+```bash
+ip -br a                         # коротко: інтерфейс, стан, адреси
+ip -br link
+ip r                             # таблиця маршрутизації
+ip r get 8.8.8.8                 # яким маршрутом і з якої адреси піде пакет
+ip neigh                         # ARP/NDP-таблиця
+ip -s link show eth0             # лічильники помилок і drop
+```
+
+## Сокети
+
+```bash
+ss -tulpn                        # хто слухає TCP/UDP-порти (з процесами)
+ss -tn state established ''( dport = :443 or sport = :443 )''
+ss -s                            # зведення: скільки TIME-WAIT, ESTAB
+ss -tnp | grep 5432              # підключення до PostgreSQL
+```
+
+## Перевірка доступності
+
+```bash
+nc -zv 10.0.0.5 5432             # чи відкритий порт
+curl -sv -o /dev/null https://example.com    # TLS + HTTP-заголовки
+mtr -rwzc 50 8.8.8.8             # втрати по хопах
+```
+
+## tcpdump
+
+```bash
+sudo tcpdump -ni eth0 port 53                     # DNS
+sudo tcpdump -ni any host 10.0.0.5 and port 443
+sudo tcpdump -ni eth0 ''tcp[tcpflags] & (tcp-syn|tcp-rst) != 0''   # SYN/RST
+sudo tcpdump -ni eth0 -w /tmp/cap.pcap -c 10000   # у файл для Wireshark
+```');
 INSERT OR IGNORE INTO tags (name) VALUES ('network');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'ip-ss-tcpdump' AND t.name = 'network' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('iproute2');
@@ -323,6 +860,51 @@ INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entri
 INSERT OR IGNORE INTO tags (name) VALUES ('tcpdump');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'ip-ss-tcpdump' AND t.name = 'tcpdump' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('linux-perf-60s', 'linux', 'cheatsheet', 'medium', 'Аналіз продуктивності за 60 секунд', 'Десять команд, які за хвилину показують, де вузьке місце — CPU, пам''ять, диск чи мережа.', 'Класичний підхід: спершу ширина картини, потім глибина. Виконуйте по черзі:
+
+```bash
+uptime                      # load average за 1/5/15 хв — росте чи падає?
+dmesg -T | tail -20         # OOM killer, помилки дисків, drop пакетів
+vmstat 1 5                  # r (черга CPU), si/so (swap), wa (очікування IO)
+mpstat -P ALL 1 3           # нерівномірне завантаження ядер
+pidstat 1 3                 # хто саме їсть CPU
+iostat -xz 1 3              # %util і await по дисках
+free -m                     # available, а не free!
+sar -n DEV 1 3              # трафік по інтерфейсах
+sar -n TCP,ETCP 1 3         # retransmits = проблеми в мережі
+top -o %MEM                 # або htop
+```
+
+## Як читати
+
+- **load average > кількості ядер** і високий `r` у vmstat — бракує CPU.
+- **високий `wa`** і `%util` близько 100% в iostat — диск не встигає.
+- **ненульові `si/so`** — система свопиться, бракує RAM.
+- **`available` у free майже 0** і записи `Out of memory` у dmesg — OOM.
+
+> Пакети: `sysstat` (mpstat, pidstat, iostat, sar). На Debian/Ubuntu: `apt install sysstat`.');
+UPDATE entries SET title = 'Аналіз продуктивності за 60 секунд', summary = 'Десять команд, які за хвилину показують, де вузьке місце — CPU, пам''ять, диск чи мережа.', body = 'Класичний підхід: спершу ширина картини, потім глибина. Виконуйте по черзі:
+
+```bash
+uptime                      # load average за 1/5/15 хв — росте чи падає?
+dmesg -T | tail -20         # OOM killer, помилки дисків, drop пакетів
+vmstat 1 5                  # r (черга CPU), si/so (swap), wa (очікування IO)
+mpstat -P ALL 1 3           # нерівномірне завантаження ядер
+pidstat 1 3                 # хто саме їсть CPU
+iostat -xz 1 3              # %util і await по дисках
+free -m                     # available, а не free!
+sar -n DEV 1 3              # трафік по інтерфейсах
+sar -n TCP,ETCP 1 3         # retransmits = проблеми в мережі
+top -o %MEM                 # або htop
+```
+
+## Як читати
+
+- **load average > кількості ядер** і високий `r` у vmstat — бракує CPU.
+- **високий `wa`** і `%util` близько 100% в iostat — диск не встигає.
+- **ненульові `si/so`** — система свопиться, бракує RAM.
+- **`available` у free майже 0** і записи `Out of memory` у dmesg — OOM.
+
+> Пакети: `sysstat` (mpstat, pidstat, iostat, sar). На Debian/Ubuntu: `apt install sysstat`.' WHERE slug = 'linux-perf-60s' AND created_at = updated_at AND (title IS NOT 'Аналіз продуктивності за 60 секунд' OR summary IS NOT 'Десять команд, які за хвилину показують, де вузьке місце — CPU, пам''ять, диск чи мережа.' OR body IS NOT 'Класичний підхід: спершу ширина картини, потім глибина. Виконуйте по черзі:
 
 ```bash
 uptime                      # load average за 1/5/15 хв — росте чи падає?
@@ -416,6 +998,127 @@ sudo nft list ruleset
 sudo nft add element inet filter blocklist { 203.0.113.5 timeout 1h }
 sudo nft -a list chain inet filter input           # номери handle для видалення правил
 ```');
+UPDATE entries SET title = 'Базовий firewall на nftables із захистом від самоблокування', summary = 'Політика drop за замовчуванням, SSH лише з довірених мереж, веб для всіх — і автоматичний відкат, якщо ви втратили доступ.', body = '> Перед застосуванням будь-яких правил на віддаленому сервері заплануйте відкат. Нижче — як.
+
+## /etc/nftables.conf
+
+```nft
+#!/usr/sbin/nft -f
+flush ruleset
+
+define ADMIN_NETS = { 10.0.0.0/24, 192.0.2.10 }
+
+table inet filter {
+  set blocklist {
+    type ipv4_addr
+    flags timeout
+  }
+
+  chain input {
+    type filter hook input priority 0; policy drop;
+
+    ct state established,related accept
+    ct state invalid drop
+    iif lo accept
+    ip saddr @blocklist drop
+
+    meta l4proto { icmp, ipv6-icmp } accept
+    tcp dport 22 ip saddr $ADMIN_NETS ct state new limit rate 10/minute accept
+    tcp dport { 80, 443 } accept
+
+    log prefix "nft-drop: " level info limit rate 5/second
+  }
+
+  chain forward {
+    type filter hook forward priority 0; policy drop;
+  }
+
+  chain output {
+    type filter hook output priority 0; policy accept;
+  }
+}
+```
+
+## Безпечне застосування з автовідкатом
+
+```bash
+sudo nft -c -f /etc/nftables.conf                 # лише перевірка синтаксису
+{ echo ''flush ruleset''; sudo nft list ruleset; } | sudo tee /root/nft-backup.conf >/dev/null   # бекап, що повністю замінює правила
+# якщо за 5 хв не скасуєте — правила повернуться:
+echo "nft -f /root/nft-backup.conf" | sudo at now + 5 minutes
+sudo nft -f /etc/nftables.conf
+# перевірте НОВЕ SSH-з''єднання з іншого терміналу, потім скасуйте відкат:
+sudo atq && sudo atrm <JOB_ID>
+sudo systemctl enable nftables
+```
+
+## Корисне
+
+```bash
+sudo nft list ruleset
+sudo nft add element inet filter blocklist { 203.0.113.5 timeout 1h }
+sudo nft -a list chain inet filter input           # номери handle для видалення правил
+```' WHERE slug = 'nftables-baseline' AND created_at = updated_at AND (title IS NOT 'Базовий firewall на nftables із захистом від самоблокування' OR summary IS NOT 'Політика drop за замовчуванням, SSH лише з довірених мереж, веб для всіх — і автоматичний відкат, якщо ви втратили доступ.' OR body IS NOT '> Перед застосуванням будь-яких правил на віддаленому сервері заплануйте відкат. Нижче — як.
+
+## /etc/nftables.conf
+
+```nft
+#!/usr/sbin/nft -f
+flush ruleset
+
+define ADMIN_NETS = { 10.0.0.0/24, 192.0.2.10 }
+
+table inet filter {
+  set blocklist {
+    type ipv4_addr
+    flags timeout
+  }
+
+  chain input {
+    type filter hook input priority 0; policy drop;
+
+    ct state established,related accept
+    ct state invalid drop
+    iif lo accept
+    ip saddr @blocklist drop
+
+    meta l4proto { icmp, ipv6-icmp } accept
+    tcp dport 22 ip saddr $ADMIN_NETS ct state new limit rate 10/minute accept
+    tcp dport { 80, 443 } accept
+
+    log prefix "nft-drop: " level info limit rate 5/second
+  }
+
+  chain forward {
+    type filter hook forward priority 0; policy drop;
+  }
+
+  chain output {
+    type filter hook output priority 0; policy accept;
+  }
+}
+```
+
+## Безпечне застосування з автовідкатом
+
+```bash
+sudo nft -c -f /etc/nftables.conf                 # лише перевірка синтаксису
+{ echo ''flush ruleset''; sudo nft list ruleset; } | sudo tee /root/nft-backup.conf >/dev/null   # бекап, що повністю замінює правила
+# якщо за 5 хв не скасуєте — правила повернуться:
+echo "nft -f /root/nft-backup.conf" | sudo at now + 5 minutes
+sudo nft -f /etc/nftables.conf
+# перевірте НОВЕ SSH-з''єднання з іншого терміналу, потім скасуйте відкат:
+sudo atq && sudo atrm <JOB_ID>
+sudo systemctl enable nftables
+```
+
+## Корисне
+
+```bash
+sudo nft list ruleset
+sudo nft add element inet filter blocklist { 203.0.113.5 timeout 1h }
+sudo nft -a list chain inet filter input           # номери handle для видалення правил
+```');
 INSERT OR IGNORE INTO tags (name) VALUES ('nftables');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'nftables-baseline' AND t.name = 'nftables' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('firewall');
@@ -425,6 +1128,7 @@ INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entri
 INSERT OR IGNORE INTO tags (name) VALUES ('network');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'nftables-baseline' AND t.name = 'network' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('runbook-container-restart-loop', 'docker', 'runbook', 'medium', 'Контейнер постійно перезапускається', 'Restarting (1) / CrashLoop — читаємо exit code, логи і healthcheck, щоб знайти причину.', 'Exit code — головна підказка: `137` — вбито (часто OOM), `139` — segfault, `1` — помилка застосунку, `126/127` — неправильна команда або файл.');
+UPDATE entries SET title = 'Контейнер постійно перезапускається', summary = 'Restarting (1) / CrashLoop — читаємо exit code, логи і healthcheck, щоб знайти причину.', body = 'Exit code — головна підказка: `137` — вбито (часто OOM), `139` — segfault, `1` — помилка застосунку, `126/127` — неправильна команда або файл.' WHERE slug = 'runbook-container-restart-loop' AND created_at = updated_at AND (title IS NOT 'Контейнер постійно перезапускається' OR summary IS NOT 'Restarting (1) / CrashLoop — читаємо exit code, логи і healthcheck, щоб знайти причину.' OR body IS NOT 'Exit code — головна підказка: `137` — вбито (часто OOM), `139` — segfault, `1` — помилка застосунку, `126/127` — неправильна команда або файл.');
 INSERT OR IGNORE INTO tags (name) VALUES ('docker');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-container-restart-loop' AND t.name = 'docker' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('containers');
@@ -432,13 +1136,21 @@ INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entri
 INSERT OR IGNORE INTO tags (name) VALUES ('incident');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-container-restart-loop' AND t.name = 'incident' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 1, 'Подивитися статус і exit code', '', 'docker ps -a --filter name=app; docker inspect app --format ''exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}}''' FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Подивитися статус і exit code', details = '', command = 'docker ps -a --filter name=app; docker inspect app --format ''exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}}''' WHERE position = 1 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at) AND (title IS NOT 'Подивитися статус і exit code' OR details IS NOT '' OR command IS NOT 'docker ps -a --filter name=app; docker inspect app --format ''exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}}''');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 2, 'Прочитати логи останнього запуску', '', 'docker logs --tail 100 app' FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Прочитати логи останнього запуску', details = '', command = 'docker logs --tail 100 app' WHERE position = 2 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at) AND (title IS NOT 'Прочитати логи останнього запуску' OR details IS NOT '' OR command IS NOT 'docker logs --tail 100 app');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 3, 'Перевірити OOM', 'Якщо `OOMKilled=true` — підніміть ліміт пам''яті або знайдіть витік.', 'docker stats --no-stream app; dmesg -T | grep -i oom | tail' FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Перевірити OOM', details = 'Якщо `OOMKilled=true` — підніміть ліміт пам''яті або знайдіть витік.', command = 'docker stats --no-stream app; dmesg -T | grep -i oom | tail' WHERE position = 3 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at) AND (title IS NOT 'Перевірити OOM' OR details IS NOT 'Якщо `OOMKilled=true` — підніміть ліміт пам''яті або знайдіть витік.' OR command IS NOT 'docker stats --no-stream app; dmesg -T | grep -i oom | tail');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 4, 'Перевірити healthcheck', 'Невдалий healthcheck з оркестратором теж призводить до рестартів.', 'docker inspect app --format ''{{json .State.Health}}''' FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Перевірити healthcheck', details = 'Невдалий healthcheck з оркестратором теж призводить до рестартів.', command = 'docker inspect app --format ''{{json .State.Health}}''' WHERE position = 4 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at) AND (title IS NOT 'Перевірити healthcheck' OR details IS NOT 'Невдалий healthcheck з оркестратором теж призводить до рестартів.' OR command IS NOT 'docker inspect app --format ''{{json .State.Health}}''');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 5, 'Перевірити змінні оточення й томи', 'Бракує змінної, неправильний шлях або права на том — типові причини exit 1.', 'docker inspect app --format ''{{json .Config.Env}}''; docker inspect app --format ''{{json .Mounts}}''' FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Перевірити змінні оточення й томи', details = 'Бракує змінної, неправильний шлях або права на том — типові причини exit 1.', command = 'docker inspect app --format ''{{json .Config.Env}}''; docker inspect app --format ''{{json .Mounts}}''' WHERE position = 5 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at) AND (title IS NOT 'Перевірити змінні оточення й томи' OR details IS NOT 'Бракує змінної, неправильний шлях або права на том — типові причини exit 1.' OR command IS NOT 'docker inspect app --format ''{{json .Config.Env}}''; docker inspect app --format ''{{json .Mounts}}''');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 6, 'Запустити образ вручну з оболонкою', '', 'docker run --rm -it --entrypoint sh IMAGE:TAG' FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Запустити образ вручну з оболонкою', details = '', command = 'docker run --rm -it --entrypoint sh IMAGE:TAG' WHERE position = 6 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at) AND (title IS NOT 'Запустити образ вручну з оболонкою' OR details IS NOT '' OR command IS NOT 'docker run --rm -it --entrypoint sh IMAGE:TAG');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 7, 'Виправити й перезапустити', '', 'docker compose up -d app && docker compose logs -f app' FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Виправити й перезапустити', details = '', command = 'docker compose up -d app && docker compose logs -f app' WHERE position = 7 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-container-restart-loop' AND e.created_at = e.updated_at) AND (title IS NOT 'Виправити й перезапустити' OR details IS NOT '' OR command IS NOT 'docker compose up -d app && docker compose logs -f app');
 INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('runbook-disk-full', 'troubleshooting', 'runbook', 'high', 'Закінчилось місце на диску (No space left on device)', 'Звільнити місце швидко і безпечно, не зламавши сервіси, а потім прибрати причину.', 'Ціль першої години — повернути хоча б 10–15% вільного місця, щоб сервіси й журнали ожили. Не видаляйте наосліп файли БД.');
+UPDATE entries SET title = 'Закінчилось місце на диску (No space left on device)', summary = 'Звільнити місце швидко і безпечно, не зламавши сервіси, а потім прибрати причину.', body = 'Ціль першої години — повернути хоча б 10–15% вільного місця, щоб сервіси й журнали ожили. Не видаляйте наосліп файли БД.' WHERE slug = 'runbook-disk-full' AND created_at = updated_at AND (title IS NOT 'Закінчилось місце на диску (No space left on device)' OR summary IS NOT 'Звільнити місце швидко і безпечно, не зламавши сервіси, а потім прибрати причину.' OR body IS NOT 'Ціль першої години — повернути хоча б 10–15% вільного місця, щоб сервіси й журнали ожили. Не видаляйте наосліп файли БД.');
 INSERT OR IGNORE INTO tags (name) VALUES ('disk');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-disk-full' AND t.name = 'disk' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('linux');
@@ -446,15 +1158,25 @@ INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entri
 INSERT OR IGNORE INTO tags (name) VALUES ('incident');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-disk-full' AND t.name = 'incident' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 1, 'Визначити, яка ФС заповнена і чим — місцем чи inode', '', 'df -hT; df -i' FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Визначити, яка ФС заповнена і чим — місцем чи inode', details = '', command = 'df -hT; df -i' WHERE position = 1 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at) AND (title IS NOT 'Визначити, яка ФС заповнена і чим — місцем чи inode' OR details IS NOT '' OR command IS NOT 'df -hT; df -i');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 2, 'Знайти найбільші каталоги', '', 'sudo du -xh --max-depth=2 / 2>/dev/null | sort -h | tail -25' FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Знайти найбільші каталоги', details = '', command = 'sudo du -xh --max-depth=2 / 2>/dev/null | sort -h | tail -25' WHERE position = 2 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at) AND (title IS NOT 'Знайти найбільші каталоги' OR details IS NOT '' OR command IS NOT 'sudo du -xh --max-depth=2 / 2>/dev/null | sort -h | tail -25');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 3, 'Перевірити видалені, але відкриті файли', 'Типово — величезний лог, який видалили, а процес досі в нього пише.', 'sudo lsof -nP +L1 | grep -i deleted' FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Перевірити видалені, але відкриті файли', details = 'Типово — величезний лог, який видалили, а процес досі в нього пише.', command = 'sudo lsof -nP +L1 | grep -i deleted' WHERE position = 3 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at) AND (title IS NOT 'Перевірити видалені, але відкриті файли' OR details IS NOT 'Типово — величезний лог, який видалили, а процес досі в нього пише.' OR command IS NOT 'sudo lsof -nP +L1 | grep -i deleted');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 4, 'Обрізати журнали systemd', '', 'sudo journalctl --vacuum-size=300M' FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Обрізати журнали systemd', details = '', command = 'sudo journalctl --vacuum-size=300M' WHERE position = 4 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at) AND (title IS NOT 'Обрізати журнали systemd' OR details IS NOT '' OR command IS NOT 'sudo journalctl --vacuum-size=300M');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 5, 'Прибрати старі логи та ротовані архіви', '', 'sudo find /var/log -type f \( -name ''*.gz'' -o -name ''*.[0-9]'' \) -mtime +7 -print -delete' FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Прибрати старі логи та ротовані архіви', details = '', command = 'sudo find /var/log -type f \( -name ''*.gz'' -o -name ''*.[0-9]'' \) -mtime +7 -print -delete' WHERE position = 5 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at) AND (title IS NOT 'Прибрати старі логи та ротовані архіви' OR details IS NOT '' OR command IS NOT 'sudo find /var/log -type f \( -name ''*.gz'' -o -name ''*.[0-9]'' \) -mtime +7 -print -delete');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 6, 'Почистити Docker (якщо є)', 'Без `--volumes`!', 'docker system df; docker image prune -a --filter until=168h -f; docker builder prune -f' FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Почистити Docker (якщо є)', details = 'Без `--volumes`!', command = 'docker system df; docker image prune -a --filter until=168h -f; docker builder prune -f' WHERE position = 6 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at) AND (title IS NOT 'Почистити Docker (якщо є)' OR details IS NOT 'Без `--volumes`!' OR command IS NOT 'docker system df; docker image prune -a --filter until=168h -f; docker builder prune -f');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 7, 'Почистити кеш пакетів', '', 'sudo apt clean 2>/dev/null || sudo dnf clean all' FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Почистити кеш пакетів', details = '', command = 'sudo apt clean 2>/dev/null || sudo dnf clean all' WHERE position = 7 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at) AND (title IS NOT 'Почистити кеш пакетів' OR details IS NOT '' OR command IS NOT 'sudo apt clean 2>/dev/null || sudo dnf clean all');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 8, 'Перезапустити сервіси, що впали через брак місця', '', 'systemctl --failed' FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Перезапустити сервіси, що впали через брак місця', details = '', command = 'systemctl --failed' WHERE position = 8 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at) AND (title IS NOT 'Перезапустити сервіси, що впали через брак місця' OR details IS NOT '' OR command IS NOT 'systemctl --failed');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 9, 'Прибрати причину', 'Налаштувати logrotate / ротацію Docker-логів, алерт на 80% заповнення, при потребі — розширити диск.', '' FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Прибрати причину', details = 'Налаштувати logrotate / ротацію Docker-логів, алерт на 80% заповнення, при потребі — розширити диск.', command = '' WHERE position = 9 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-disk-full' AND e.created_at = e.updated_at) AND (title IS NOT 'Прибрати причину' OR details IS NOT 'Налаштувати logrotate / ротацію Docker-логів, алерт на 80% заповнення, при потребі — розширити диск.' OR command IS NOT '');
 INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('runbook-high-load', 'troubleshooting', 'runbook', 'high', 'Високий load average, сервер «гальмує»', 'Розібратися, що саме перевантажене — CPU, диск, пам''ять чи заблоковані процеси — і зняти навантаження.', 'Load average рахує не лише процеси на CPU, а й ті, що чекають на диск (стан D). Тому високий LA при низькому %CPU — майже завжди IO.');
+UPDATE entries SET title = 'Високий load average, сервер «гальмує»', summary = 'Розібратися, що саме перевантажене — CPU, диск, пам''ять чи заблоковані процеси — і зняти навантаження.', body = 'Load average рахує не лише процеси на CPU, а й ті, що чекають на диск (стан D). Тому високий LA при низькому %CPU — майже завжди IO.' WHERE slug = 'runbook-high-load' AND created_at = updated_at AND (title IS NOT 'Високий load average, сервер «гальмує»' OR summary IS NOT 'Розібратися, що саме перевантажене — CPU, диск, пам''ять чи заблоковані процеси — і зняти навантаження.' OR body IS NOT 'Load average рахує не лише процеси на CPU, а й ті, що чекають на диск (стан D). Тому високий LA при низькому %CPU — майже завжди IO.');
 INSERT OR IGNORE INTO tags (name) VALUES ('performance');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-high-load' AND t.name = 'performance' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('cpu');
@@ -464,14 +1186,23 @@ INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entri
 INSERT OR IGNORE INTO tags (name) VALUES ('incident');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-high-load' AND t.name = 'incident' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 1, 'Зафіксувати картину', '', 'uptime; nproc; vmstat 1 5' FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Зафіксувати картину', details = '', command = 'uptime; nproc; vmstat 1 5' WHERE position = 1 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at) AND (title IS NOT 'Зафіксувати картину' OR details IS NOT '' OR command IS NOT 'uptime; nproc; vmstat 1 5');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 2, 'CPU чи IO?', 'Високі `us/sy` — CPU. Високий `wa` і процеси в стані D — диск.', 'top -bn1 | head -20; ps -eo state,pid,cmd | awk ''$1=="D"''' FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'CPU чи IO?', details = 'Високі `us/sy` — CPU. Високий `wa` і процеси в стані D — диск.', command = 'top -bn1 | head -20; ps -eo state,pid,cmd | awk ''$1=="D"''' WHERE position = 2 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at) AND (title IS NOT 'CPU чи IO?' OR details IS NOT 'Високі `us/sy` — CPU. Високий `wa` і процеси в стані D — диск.' OR command IS NOT 'top -bn1 | head -20; ps -eo state,pid,cmd | awk ''$1=="D"''');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 3, 'Хто їсть CPU', '', 'pidstat -u 1 5 | sort -k8 -nr | head' FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Хто їсть CPU', details = '', command = 'pidstat -u 1 5 | sort -k8 -nr | head' WHERE position = 3 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at) AND (title IS NOT 'Хто їсть CPU' OR details IS NOT '' OR command IS NOT 'pidstat -u 1 5 | sort -k8 -nr | head');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 4, 'Хто навантажує диск', '', 'iostat -xz 1 3; sudo iotop -oPa -d 2 -n 5' FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Хто навантажує диск', details = '', command = 'iostat -xz 1 3; sudo iotop -oPa -d 2 -n 5' WHERE position = 4 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at) AND (title IS NOT 'Хто навантажує диск' OR details IS NOT '' OR command IS NOT 'iostat -xz 1 3; sudo iotop -oPa -d 2 -n 5');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 5, 'Чи не свопиться система', '', 'free -m; vmstat 1 3 | awk ''{print $7, $8}''' FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Чи не свопиться система', details = '', command = 'free -m; vmstat 1 3 | awk ''{print $7, $8}''' WHERE position = 5 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at) AND (title IS NOT 'Чи не свопиться система' OR details IS NOT '' OR command IS NOT 'free -m; vmstat 1 3 | awk ''{print $7, $8}''');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 6, 'Перевірити ядро на OOM, помилки дисків', '', 'dmesg -T | tail -40' FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Перевірити ядро на OOM, помилки дисків', details = '', command = 'dmesg -T | tail -40' WHERE position = 6 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at) AND (title IS NOT 'Перевірити ядро на OOM, помилки дисків' OR details IS NOT '' OR command IS NOT 'dmesg -T | tail -40');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 7, 'Знизити навантаження', 'Знизити пріоритет або обмежити «важкий» процес, поставити на паузу крон-задачі/бекапи.', 'sudo renice +15 -p PID; sudo ionice -c3 -p PID' FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Знизити навантаження', details = 'Знизити пріоритет або обмежити «важкий» процес, поставити на паузу крон-задачі/бекапи.', command = 'sudo renice +15 -p PID; sudo ionice -c3 -p PID' WHERE position = 7 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at) AND (title IS NOT 'Знизити навантаження' OR details IS NOT 'Знизити пріоритет або обмежити «важкий» процес, поставити на паузу крон-задачі/бекапи.' OR command IS NOT 'sudo renice +15 -p PID; sudo ionice -c3 -p PID');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 8, 'Записати причину і поставити алерти', 'Зберегти виводи команд у тікет, додати алерт на LA і `iowait`.', '' FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Записати причину і поставити алерти', details = 'Зберегти виводи команд у тікет, додати алерт на LA і `iowait`.', command = '' WHERE position = 8 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-high-load' AND e.created_at = e.updated_at) AND (title IS NOT 'Записати причину і поставити алерти' OR details IS NOT 'Зберегти виводи команд у тікет, додати алерт на LA і `iowait`.' OR command IS NOT '');
 INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('runbook-nginx-502', 'troubleshooting', 'runbook', 'high', '502 Bad Gateway у Nginx', 'Nginx живий, а бекенд — ні. Знаходимо, що саме між ними зламалось — процес, сокет, таймаут чи ліміти.', '502 означає: nginx не отримав валідної відповіді від upstream. Сам nginx здебільшого в порядку — шукайте бекенд.');
+UPDATE entries SET title = '502 Bad Gateway у Nginx', summary = 'Nginx живий, а бекенд — ні. Знаходимо, що саме між ними зламалось — процес, сокет, таймаут чи ліміти.', body = '502 означає: nginx не отримав валідної відповіді від upstream. Сам nginx здебільшого в порядку — шукайте бекенд.' WHERE slug = 'runbook-nginx-502' AND created_at = updated_at AND (title IS NOT '502 Bad Gateway у Nginx' OR summary IS NOT 'Nginx живий, а бекенд — ні. Знаходимо, що саме між ними зламалось — процес, сокет, таймаут чи ліміти.' OR body IS NOT '502 означає: nginx не отримав валідної відповіді від upstream. Сам nginx здебільшого в порядку — шукайте бекенд.');
 INSERT OR IGNORE INTO tags (name) VALUES ('nginx');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-nginx-502' AND t.name = 'nginx' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('http');
@@ -480,32 +1211,132 @@ INSERT OR IGNORE INTO tags (name) VALUES ('php-fpm');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-nginx-502' AND t.name = 'php-fpm' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('incident');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-nginx-502' AND t.name = 'incident' AND e.created_at = e.updated_at;
-INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 1, 'Підтвердити симптом і масштаб', 'Усі URL чи окремі? Усі сервери за балансувальником чи один?', 'curl -s -o /dev/null -w ''%{http_code} %{time_total}s\n'' https://example.com/health' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
+INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 1, 'Підтвердити симптом і масштаб', 'Усі URL чи окремі? Усі сервери за балансувальником чи один?', 'curl -s -o /dev/null -w ''%{http_code} %{time_total}s\n'' https://{{domain|example.com}}/health' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Підтвердити симптом і масштаб', details = 'Усі URL чи окремі? Усі сервери за балансувальником чи один?', command = 'curl -s -o /dev/null -w ''%{http_code} %{time_total}s\n'' https://{{domain|example.com}}/health' WHERE position = 1 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at) AND (title IS NOT 'Підтвердити симптом і масштаб' OR details IS NOT 'Усі URL чи окремі? Усі сервери за балансувальником чи один?' OR command IS NOT 'curl -s -o /dev/null -w ''%{http_code} %{time_total}s\n'' https://{{domain|example.com}}/health');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 2, 'Прочитати error.log nginx', 'Тут написано справжню причину: `connect() failed (111: Connection refused)`, `No such file or directory` (сокет), `upstream timed out`, `upstream prematurely closed`.', 'sudo tail -50 /var/log/nginx/error.log' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
-INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 3, 'Перевірити, що бекенд запущений', '', 'systemctl status php8.3-fpm || docker ps --filter name=app' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Прочитати error.log nginx', details = 'Тут написано справжню причину: `connect() failed (111: Connection refused)`, `No such file or directory` (сокет), `upstream timed out`, `upstream prematurely closed`.', command = 'sudo tail -50 /var/log/nginx/error.log' WHERE position = 2 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at) AND (title IS NOT 'Прочитати error.log nginx' OR details IS NOT 'Тут написано справжню причину: `connect() failed (111: Connection refused)`, `No such file or directory` (сокет), `upstream timed out`, `upstream prematurely closed`.' OR command IS NOT 'sudo tail -50 /var/log/nginx/error.log');
+INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 3, 'Перевірити, що бекенд запущений', '', 'systemctl status {{backend|php8.3-fpm}} || docker ps --filter name={{container|app}}' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Перевірити, що бекенд запущений', details = '', command = 'systemctl status {{backend|php8.3-fpm}} || docker ps --filter name={{container|app}}' WHERE position = 3 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at) AND (title IS NOT 'Перевірити, що бекенд запущений' OR details IS NOT '' OR command IS NOT 'systemctl status {{backend|php8.3-fpm}} || docker ps --filter name={{container|app}}');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 4, 'Перевірити адресу upstream', 'Збігається з тим, де реально слухає бекенд? Права на unix-сокет мають дозволяти користувачу nginx (`www-data`) читати.', 'sudo nginx -T | grep -A3 -E ''upstream|proxy_pass|fastcgi_pass''; ss -tlnp; ls -l /run/php/' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
-INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 5, 'Звернутися до бекенду напряму, оминаючи nginx', '', 'curl -sv http://127.0.0.1:8080/health' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Перевірити адресу upstream', details = 'Збігається з тим, де реально слухає бекенд? Права на unix-сокет мають дозволяти користувачу nginx (`www-data`) читати.', command = 'sudo nginx -T | grep -A3 -E ''upstream|proxy_pass|fastcgi_pass''; ss -tlnp; ls -l /run/php/' WHERE position = 4 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at) AND (title IS NOT 'Перевірити адресу upstream' OR details IS NOT 'Збігається з тим, де реально слухає бекенд? Права на unix-сокет мають дозволяти користувачу nginx (`www-data`) читати.' OR command IS NOT 'sudo nginx -T | grep -A3 -E ''upstream|proxy_pass|fastcgi_pass''; ss -tlnp; ls -l /run/php/');
+INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 5, 'Звернутися до бекенду напряму, оминаючи nginx', '', 'curl -sv http://127.0.0.1:{{backend_port|8080}}/health' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Звернутися до бекенду напряму, оминаючи nginx', details = '', command = 'curl -sv http://127.0.0.1:{{backend_port|8080}}/health' WHERE position = 5 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at) AND (title IS NOT 'Звернутися до бекенду напряму, оминаючи nginx' OR details IS NOT '' OR command IS NOT 'curl -sv http://127.0.0.1:{{backend_port|8080}}/health');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 6, 'Перевірити вичерпання воркерів', '`server reached pm.max_children` у логах php-fpm або черга запитів у застосунку.', 'sudo grep -i ''max_children'' /var/log/php*-fpm.log | tail; ps --no-headers -C php-fpm8.3 | wc -l' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Перевірити вичерпання воркерів', details = '`server reached pm.max_children` у логах php-fpm або черга запитів у застосунку.', command = 'sudo grep -i ''max_children'' /var/log/php*-fpm.log | tail; ps --no-headers -C php-fpm8.3 | wc -l' WHERE position = 6 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at) AND (title IS NOT 'Перевірити вичерпання воркерів' OR details IS NOT '`server reached pm.max_children` у логах php-fpm або черга запитів у застосунку.' OR command IS NOT 'sudo grep -i ''max_children'' /var/log/php*-fpm.log | tail; ps --no-headers -C php-fpm8.3 | wc -l');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 7, 'Перевірити OOM і ресурси', 'Бекенд міг бути вбитий OOM killer.', 'dmesg -T | grep -iE ''killed process|out of memory'' | tail' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
-INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 8, 'Виправити та перезапустити бекенд', 'Після правки конфігу — перевірка синтаксису і м''який reload.', 'sudo nginx -t && sudo systemctl reload nginx; sudo systemctl restart php8.3-fpm' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Перевірити OOM і ресурси', details = 'Бекенд міг бути вбитий OOM killer.', command = 'dmesg -T | grep -iE ''killed process|out of memory'' | tail' WHERE position = 7 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at) AND (title IS NOT 'Перевірити OOM і ресурси' OR details IS NOT 'Бекенд міг бути вбитий OOM killer.' OR command IS NOT 'dmesg -T | grep -iE ''killed process|out of memory'' | tail');
+INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 8, 'Виправити та перезапустити бекенд', 'Після правки конфігу — перевірка синтаксису і м''який reload.', 'sudo nginx -t && sudo systemctl reload nginx; sudo systemctl restart {{backend|php8.3-fpm}}' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Виправити та перезапустити бекенд', details = 'Після правки конфігу — перевірка синтаксису і м''який reload.', command = 'sudo nginx -t && sudo systemctl reload nginx; sudo systemctl restart {{backend|php8.3-fpm}}' WHERE position = 8 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at) AND (title IS NOT 'Виправити та перезапустити бекенд' OR details IS NOT 'Після правки конфігу — перевірка синтаксису і м''який reload.' OR command IS NOT 'sudo nginx -t && sudo systemctl reload nginx; sudo systemctl restart {{backend|php8.3-fpm}}');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 9, 'Переконатися, що 502 зникли', '', 'sudo tail -f /var/log/nginx/access.log | awk ''$9 == 502''' FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at;
-INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('runbook-ssh-unreachable', 'troubleshooting', 'runbook', 'critical', 'Сервер не відповідає по SSH', 'Від «чи він взагалі живий» до консолі провайдера — у порядку від найдешевших перевірок до найдорожчих.', 'Рухайтеся зверху вниз і ставте галочки. Кожен крок або звужує причину, або повертає доступ. Фіксуйте час початку інциденту — таймер нижче.');
+UPDATE runbook_steps SET title = 'Переконатися, що 502 зникли', details = '', command = 'sudo tail -f /var/log/nginx/access.log | awk ''$9 == 502''' WHERE position = 9 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-nginx-502' AND e.created_at = e.updated_at) AND (title IS NOT 'Переконатися, що 502 зникли' OR details IS NOT '' OR command IS NOT 'sudo tail -f /var/log/nginx/access.log | awk ''$9 == 502''');
+INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('runbook-ssh-unreachable', 'troubleshooting', 'runbook', 'critical', 'Сервер не відповідає по SSH', 'Від «чи він взагалі живий» до консолі провайдера — у порядку від найдешевших перевірок до найдорожчих.', 'Вкажіть хост, користувача й порт у панелі змінних — вони підставляться в усі команди. Рухайтеся зверху вниз і ставте галочки. Кожен крок або звужує причину, або повертає доступ. Фіксуйте час початку інциденту — таймер нижче.');
+UPDATE entries SET title = 'Сервер не відповідає по SSH', summary = 'Від «чи він взагалі живий» до консолі провайдера — у порядку від найдешевших перевірок до найдорожчих.', body = 'Вкажіть хост, користувача й порт у панелі змінних — вони підставляться в усі команди. Рухайтеся зверху вниз і ставте галочки. Кожен крок або звужує причину, або повертає доступ. Фіксуйте час початку інциденту — таймер нижче.' WHERE slug = 'runbook-ssh-unreachable' AND created_at = updated_at AND (title IS NOT 'Сервер не відповідає по SSH' OR summary IS NOT 'Від «чи він взагалі живий» до консолі провайдера — у порядку від найдешевших перевірок до найдорожчих.' OR body IS NOT 'Вкажіть хост, користувача й порт у панелі змінних — вони підставляться в усі команди. Рухайтеся зверху вниз і ставте галочки. Кожен крок або звужує причину, або повертає доступ. Фіксуйте час початку інциденту — таймер нижче.');
 INSERT OR IGNORE INTO tags (name) VALUES ('ssh');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-ssh-unreachable' AND t.name = 'ssh' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('network');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-ssh-unreachable' AND t.name = 'network' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('incident');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'runbook-ssh-unreachable' AND t.name = 'incident' AND e.created_at = e.updated_at;
-INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 1, 'Перевірити, чи хост живий у мережі', 'Немає ping — ще не означає, що хост лежить (ICMP може бути закритий). Дивіться на кілька сигналів.', 'ping -c 3 HOST; nc -zv -w 3 HOST 22; nc -zv -w 3 HOST 443' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
-INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 2, 'Подивитися, де губляться пакети', 'Якщо втрати починаються на проміжному хопі провайдера — це не ваш сервер.', 'mtr -rwzc 30 HOST' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
-INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 3, 'Детальний лог SSH-клієнта', '`Connection refused` — sshd не слухає; `timed out` — firewall/маршрут; `Permission denied` — ключі/користувач; зависання після `KEX` — MTU або перевантаження.', 'ssh -vvv -o ConnectTimeout=10 user@HOST' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
-INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 4, 'Спробувати інший шлях', 'Інший користувач/ключ, вхід через бастіон або з іншої мережі — щоб виключити fail2ban чи блокування вашої IP.', 'ssh -J bastion user@HOST' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
+INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 1, 'Перевірити, чи хост живий у мережі', 'Немає ping — ще не означає, що хост лежить (ICMP може бути закритий). Дивіться на кілька сигналів.', 'ping -c 3 {{host|server.example.com}}; nc -zv -w 3 {{host|server.example.com}} {{ssh_port|22}}; nc -zv -w 3 {{host|server.example.com}} 443' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Перевірити, чи хост живий у мережі', details = 'Немає ping — ще не означає, що хост лежить (ICMP може бути закритий). Дивіться на кілька сигналів.', command = 'ping -c 3 {{host|server.example.com}}; nc -zv -w 3 {{host|server.example.com}} {{ssh_port|22}}; nc -zv -w 3 {{host|server.example.com}} 443' WHERE position = 1 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at) AND (title IS NOT 'Перевірити, чи хост живий у мережі' OR details IS NOT 'Немає ping — ще не означає, що хост лежить (ICMP може бути закритий). Дивіться на кілька сигналів.' OR command IS NOT 'ping -c 3 {{host|server.example.com}}; nc -zv -w 3 {{host|server.example.com}} {{ssh_port|22}}; nc -zv -w 3 {{host|server.example.com}} 443');
+INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 2, 'Подивитися, де губляться пакети', 'Якщо втрати починаються на проміжному хопі провайдера — це не ваш сервер.', 'mtr -rwzc 30 {{host|server.example.com}}' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Подивитися, де губляться пакети', details = 'Якщо втрати починаються на проміжному хопі провайдера — це не ваш сервер.', command = 'mtr -rwzc 30 {{host|server.example.com}}' WHERE position = 2 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at) AND (title IS NOT 'Подивитися, де губляться пакети' OR details IS NOT 'Якщо втрати починаються на проміжному хопі провайдера — це не ваш сервер.' OR command IS NOT 'mtr -rwzc 30 {{host|server.example.com}}');
+INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 3, 'Детальний лог SSH-клієнта', '`Connection refused` — sshd не слухає; `timed out` — firewall/маршрут; `Permission denied` — ключі/користувач; зависання після `KEX` — MTU або перевантаження.', 'ssh -vvv -o ConnectTimeout=10 -p {{ssh_port|22}} {{user|admin}}@{{host|server.example.com}}' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Детальний лог SSH-клієнта', details = '`Connection refused` — sshd не слухає; `timed out` — firewall/маршрут; `Permission denied` — ключі/користувач; зависання після `KEX` — MTU або перевантаження.', command = 'ssh -vvv -o ConnectTimeout=10 -p {{ssh_port|22}} {{user|admin}}@{{host|server.example.com}}' WHERE position = 3 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at) AND (title IS NOT 'Детальний лог SSH-клієнта' OR details IS NOT '`Connection refused` — sshd не слухає; `timed out` — firewall/маршрут; `Permission denied` — ключі/користувач; зависання після `KEX` — MTU або перевантаження.' OR command IS NOT 'ssh -vvv -o ConnectTimeout=10 -p {{ssh_port|22}} {{user|admin}}@{{host|server.example.com}}');
+INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 4, 'Спробувати інший шлях', 'Інший користувач/ключ, вхід через бастіон або з іншої мережі — щоб виключити fail2ban чи блокування вашої IP.', 'ssh -J {{bastion|bastion.example.com}} -p {{ssh_port|22}} {{user|admin}}@{{host|server.example.com}}' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Спробувати інший шлях', details = 'Інший користувач/ключ, вхід через бастіон або з іншої мережі — щоб виключити fail2ban чи блокування вашої IP.', command = 'ssh -J {{bastion|bastion.example.com}} -p {{ssh_port|22}} {{user|admin}}@{{host|server.example.com}}' WHERE position = 4 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at) AND (title IS NOT 'Спробувати інший шлях' OR details IS NOT 'Інший користувач/ключ, вхід через бастіон або з іншої мережі — щоб виключити fail2ban чи блокування вашої IP.' OR command IS NOT 'ssh -J {{bastion|bastion.example.com}} -p {{ssh_port|22}} {{user|admin}}@{{host|server.example.com}}');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 5, 'Відкрити консоль провайдера (out-of-band)', 'VNC/serial console у панелі хостера, iDRAC/iLO/IPMI для заліза. Перевірте: чи завантажилась ОС, чи немає kernel panic, чи не зупинилось на fsck.', '' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
-INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 6, 'Через консоль: перевірити sshd і порт', '', 'systemctl status ssh; ss -tlnp | grep '':22''; sshd -t' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Відкрити консоль провайдера (out-of-band)', details = 'VNC/serial console у панелі хостера, iDRAC/iLO/IPMI для заліза. Перевірте: чи завантажилась ОС, чи немає kernel panic, чи не зупинилось на fsck.', command = '' WHERE position = 5 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at) AND (title IS NOT 'Відкрити консоль провайдера (out-of-band)' OR details IS NOT 'VNC/serial console у панелі хостера, iDRAC/iLO/IPMI для заліза. Перевірте: чи завантажилась ОС, чи немає kernel panic, чи не зупинилось на fsck.' OR command IS NOT '');
+INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 6, 'Через консоль: перевірити sshd і порт', '', 'systemctl status ssh; ss -tlnp | grep '':{{ssh_port|22}}''; sshd -t' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Через консоль: перевірити sshd і порт', details = '', command = 'systemctl status ssh; ss -tlnp | grep '':{{ssh_port|22}}''; sshd -t' WHERE position = 6 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at) AND (title IS NOT 'Через консоль: перевірити sshd і порт' OR details IS NOT '' OR command IS NOT 'systemctl status ssh; ss -tlnp | grep '':{{ssh_port|22}}''; sshd -t');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 7, 'Через консоль: перевірити firewall і fail2ban', 'Часта причина — щойно застосовані правила nftables/ufw або бан вашої IP.', 'nft list ruleset | head -50; fail2ban-client status sshd' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Через консоль: перевірити firewall і fail2ban', details = 'Часта причина — щойно застосовані правила nftables/ufw або бан вашої IP.', command = 'nft list ruleset | head -50; fail2ban-client status sshd' WHERE position = 7 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at) AND (title IS NOT 'Через консоль: перевірити firewall і fail2ban' OR details IS NOT 'Часта причина — щойно застосовані правила nftables/ufw або бан вашої IP.' OR command IS NOT 'nft list ruleset | head -50; fail2ban-client status sshd');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 8, 'Через консоль: ресурси', 'Повний диск, вичерпана пам''ять або тисячі процесів роблять sshd невідповідальним.', 'df -h /; free -m; uptime; dmesg -T | tail -30' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Через консоль: ресурси', details = 'Повний диск, вичерпана пам''ять або тисячі процесів роблять sshd невідповідальним.', command = 'df -h /; free -m; uptime; dmesg -T | tail -30' WHERE position = 8 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at) AND (title IS NOT 'Через консоль: ресурси' OR details IS NOT 'Повний диск, вичерпана пам''ять або тисячі процесів роблять sshd невідповідальним.' OR command IS NOT 'df -h /; free -m; uptime; dmesg -T | tail -30');
 INSERT OR IGNORE INTO runbook_steps (entry_id, position, title, details, command) SELECT e.id, 9, 'Повернути доступ і зафіксувати причину', 'Після відновлення — запишіть корінну причину та час відновлення, налаштуйте моніторинг доступності порту 22.', '' FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at;
+UPDATE runbook_steps SET title = 'Повернути доступ і зафіксувати причину', details = 'Після відновлення — запишіть корінну причину та час відновлення, налаштуйте моніторинг доступності порту 22.', command = '' WHERE position = 9 AND entry_id = (SELECT e.id FROM entries e WHERE e.slug = 'runbook-ssh-unreachable' AND e.created_at = e.updated_at) AND (title IS NOT 'Повернути доступ і зафіксувати причину' OR details IS NOT 'Після відновлення — запишіть корінну причину та час відновлення, налаштуйте моніторинг доступності порту 22.' OR command IS NOT '');
 INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('ssh-hardening', 'security', 'article', 'high', 'Hardening SSH-сервера', 'Лише ключі, без root, сучасна криптографія, обмеження користувачів — і перевірка конфігу до перезапуску.', '> Не закривайте поточну сесію, доки не перевірите вхід у **новому** терміналі.
+
+## /etc/ssh/sshd_config.d/10-hardening.conf
+
+```ini
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PermitEmptyPasswords no
+MaxAuthTries 3
+LoginGraceTime 20
+ClientAliveInterval 300
+ClientAliveCountMax 2
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding no
+AllowGroups ssh-users
+KexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
+```
+
+## Застосування
+
+```bash
+sudo groupadd -f ssh-users && sudo usermod -aG ssh-users "$USER"
+sudo sshd -t                          # перевірка синтаксису — обов''язково!
+sudo sshd -T | grep -Ei ''permitroot|password|allowgroups''   # фактичні значення
+sudo systemctl reload ssh             # на RHEL: sshd
+```
+
+## Перевірка ззовні
+
+```bash
+ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no user@host   # має відмовити
+ssh -vv user@host 2>&1 | grep -i ''kex: algorithm''
+```
+
+Порада: зміна порту з 22 зменшує шум у логах, але не замінює ключі й fail2ban.');
+UPDATE entries SET title = 'Hardening SSH-сервера', summary = 'Лише ключі, без root, сучасна криптографія, обмеження користувачів — і перевірка конфігу до перезапуску.', body = '> Не закривайте поточну сесію, доки не перевірите вхід у **новому** терміналі.
+
+## /etc/ssh/sshd_config.d/10-hardening.conf
+
+```ini
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PermitEmptyPasswords no
+MaxAuthTries 3
+LoginGraceTime 20
+ClientAliveInterval 300
+ClientAliveCountMax 2
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding no
+AllowGroups ssh-users
+KexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
+```
+
+## Застосування
+
+```bash
+sudo groupadd -f ssh-users && sudo usermod -aG ssh-users "$USER"
+sudo sshd -t                          # перевірка синтаксису — обов''язково!
+sudo sshd -T | grep -Ei ''permitroot|password|allowgroups''   # фактичні значення
+sudo systemctl reload ssh             # на RHEL: sshd
+```
+
+## Перевірка ззовні
+
+```bash
+ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no user@host   # має відмовити
+ssh -vv user@host 2>&1 | grep -i ''kex: algorithm''
+```
+
+Порада: зміна порту з 22 зменшує шум у логах, але не замінює ключі й fail2ban.' WHERE slug = 'ssh-hardening' AND created_at = updated_at AND (title IS NOT 'Hardening SSH-сервера' OR summary IS NOT 'Лише ключі, без root, сучасна криптографія, обмеження користувачів — і перевірка конфігу до перезапуску.' OR body IS NOT '> Не закривайте поточну сесію, доки не перевірите вхід у **новому** терміналі.
 
 ## /etc/ssh/sshd_config.d/10-hardening.conf
 
@@ -602,6 +1433,105 @@ ssh -D 1080 bastion                            # SOCKS-проксі
 ```bash
 from="10.0.0.5",command="/usr/local/bin/backup-receive",no-pty,no-port-forwarding ssh-ed25519 AAAA... backup@ci
 ```');
+UPDATE entries SET title = 'SSH-ключі, agent, ~/.ssh/config і jump-хости', summary = 'Генерація ed25519, розгортання ключів, зручний конфіг клієнта та доступ через бастіон.', body = '## Ключі
+
+```bash
+ssh-keygen -t ed25519 -a 100 -C "admin@laptop-2026"
+ssh-copy-id -i ~/.ssh/id_ed25519.pub admin@server
+ssh-keygen -lf ~/.ssh/id_ed25519.pub            # відбиток
+ssh-keygen -R server.example.com                # прибрати старий host key після перевстановлення
+chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys
+```
+
+## Agent
+
+```bash
+eval "$(ssh-agent -s)"
+ssh-add -t 8h ~/.ssh/id_ed25519      # ключ живе в агенті 8 годин
+ssh-add -l
+```
+
+## ~/.ssh/config
+
+```ini
+Host bastion
+  HostName bastion.example.com
+  User admin
+  IdentityFile ~/.ssh/id_ed25519
+
+Host db-*
+  User admin
+  ProxyJump bastion
+
+Host *
+  ServerAliveInterval 30
+  ControlMaster auto
+  ControlPath ~/.ssh/cm-%r@%h:%p
+  ControlPersist 10m
+```
+
+## Тунелі
+
+```bash
+ssh -J bastion admin@10.0.0.20                 # разовий jump
+ssh -L 5433:127.0.0.1:5432 db-01               # локальний 5433 -> PostgreSQL на db-01
+ssh -D 1080 bastion                            # SOCKS-проксі
+```
+
+## Обмежений ключ для автоматизації (authorized_keys)
+
+```bash
+from="10.0.0.5",command="/usr/local/bin/backup-receive",no-pty,no-port-forwarding ssh-ed25519 AAAA... backup@ci
+```' WHERE slug = 'ssh-keys-cheatsheet' AND created_at = updated_at AND (title IS NOT 'SSH-ключі, agent, ~/.ssh/config і jump-хости' OR summary IS NOT 'Генерація ed25519, розгортання ключів, зручний конфіг клієнта та доступ через бастіон.' OR body IS NOT '## Ключі
+
+```bash
+ssh-keygen -t ed25519 -a 100 -C "admin@laptop-2026"
+ssh-copy-id -i ~/.ssh/id_ed25519.pub admin@server
+ssh-keygen -lf ~/.ssh/id_ed25519.pub            # відбиток
+ssh-keygen -R server.example.com                # прибрати старий host key після перевстановлення
+chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys
+```
+
+## Agent
+
+```bash
+eval "$(ssh-agent -s)"
+ssh-add -t 8h ~/.ssh/id_ed25519      # ключ живе в агенті 8 годин
+ssh-add -l
+```
+
+## ~/.ssh/config
+
+```ini
+Host bastion
+  HostName bastion.example.com
+  User admin
+  IdentityFile ~/.ssh/id_ed25519
+
+Host db-*
+  User admin
+  ProxyJump bastion
+
+Host *
+  ServerAliveInterval 30
+  ControlMaster auto
+  ControlPath ~/.ssh/cm-%r@%h:%p
+  ControlPersist 10m
+```
+
+## Тунелі
+
+```bash
+ssh -J bastion admin@10.0.0.20                 # разовий jump
+ssh -L 5433:127.0.0.1:5432 db-01               # локальний 5433 -> PostgreSQL на db-01
+ssh -D 1080 bastion                            # SOCKS-проксі
+```
+
+## Обмежений ключ для автоматизації (authorized_keys)
+
+```bash
+from="10.0.0.5",command="/usr/local/bin/backup-receive",no-pty,no-port-forwarding ssh-ed25519 AAAA... backup@ci
+```');
 INSERT OR IGNORE INTO tags (name) VALUES ('ssh');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'ssh-keys-cheatsheet' AND t.name = 'ssh' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('keys');
@@ -611,12 +1541,12 @@ INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entri
 INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('systemd-cheatsheet', 'linux', 'cheatsheet', 'info', 'systemctl та journalctl — щоденна шпаргалка', 'Керування сервісами, автозапуск, журнали з фільтрами за часом, юнітом і пріоритетом.', '## Сервіси
 
 ```bash
-systemctl status nginx              # стан, PID, останні рядки журналу
-systemctl restart nginx             # перезапуск
-systemctl reload nginx              # перечитати конфіг без розриву з''єднань
-systemctl enable --now nginx        # автозапуск + старт одразу
-systemctl disable --now nginx
-systemctl is-active nginx; systemctl is-enabled nginx
+systemctl status {{service|nginx}}              # стан, PID, останні рядки журналу
+systemctl restart {{service|nginx}}             # перезапуск
+systemctl reload {{service|nginx}}              # перечитати конфіг без розриву з''єднань
+systemctl enable --now {{service|nginx}}        # автозапуск + старт одразу
+systemctl disable --now {{service|nginx}}
+systemctl is-active {{service|nginx}}; systemctl is-enabled {{service|nginx}}
 ```
 
 ## Що зламалося
@@ -624,17 +1554,17 @@ systemctl is-active nginx; systemctl is-enabled nginx
 ```bash
 systemctl --failed                  # усі юніти у стані failed
 systemctl list-units --type=service --state=running
-systemctl cat nginx                 # фактичний юніт з усіма drop-in
-systemctl show nginx -p Restart -p MainPID -p ExecMainStatus
+systemctl cat {{service|nginx}}                 # фактичний юніт з усіма drop-in
+systemctl show {{service|nginx}} -p Restart -p MainPID -p ExecMainStatus
 systemctl reset-failed              # прибрати failed-статуси після фіксу
 ```
 
 ## Журнали
 
 ```bash
-journalctl -u nginx -f                       # хвіст журналу сервісу
-journalctl -u nginx --since "15 min ago"
-journalctl -u nginx -b -p err                # з поточного завантаження, лише помилки
+journalctl -u {{service|nginx}} -f                       # хвіст журналу сервісу
+journalctl -u {{service|nginx}} --since "15 min ago"
+journalctl -u {{service|nginx}} -b -p err                # з поточного завантаження, лише помилки
 journalctl -k -b -1                          # ядро з ПОПЕРЕДНЬОГО завантаження (після краху)
 journalctl _PID=1234
 journalctl --disk-usage
@@ -646,7 +1576,88 @@ sudo journalctl --vacuum-size=500M           # обрізати журнал д�
 ## Перевизначення без редагування пакетного юніта
 
 ```bash
-sudo systemctl edit nginx    # створює /etc/systemd/system/nginx.service.d/override.conf
+sudo systemctl edit {{service|nginx}}    # створює /etc/systemd/system/{{service|nginx}}.service.d/override.conf
+sudo systemctl daemon-reload
+```');
+UPDATE entries SET title = 'systemctl та journalctl — щоденна шпаргалка', summary = 'Керування сервісами, автозапуск, журнали з фільтрами за часом, юнітом і пріоритетом.', body = '## Сервіси
+
+```bash
+systemctl status {{service|nginx}}              # стан, PID, останні рядки журналу
+systemctl restart {{service|nginx}}             # перезапуск
+systemctl reload {{service|nginx}}              # перечитати конфіг без розриву з''єднань
+systemctl enable --now {{service|nginx}}        # автозапуск + старт одразу
+systemctl disable --now {{service|nginx}}
+systemctl is-active {{service|nginx}}; systemctl is-enabled {{service|nginx}}
+```
+
+## Що зламалося
+
+```bash
+systemctl --failed                  # усі юніти у стані failed
+systemctl list-units --type=service --state=running
+systemctl cat {{service|nginx}}                 # фактичний юніт з усіма drop-in
+systemctl show {{service|nginx}} -p Restart -p MainPID -p ExecMainStatus
+systemctl reset-failed              # прибрати failed-статуси після фіксу
+```
+
+## Журнали
+
+```bash
+journalctl -u {{service|nginx}} -f                       # хвіст журналу сервісу
+journalctl -u {{service|nginx}} --since "15 min ago"
+journalctl -u {{service|nginx}} -b -p err                # з поточного завантаження, лише помилки
+journalctl -k -b -1                          # ядро з ПОПЕРЕДНЬОГО завантаження (після краху)
+journalctl _PID=1234
+journalctl --disk-usage
+sudo journalctl --vacuum-size=500M           # обрізати журнал до 500 МБ
+```
+
+> Пріоритети `-p`: emerg(0) alert(1) crit(2) err(3) warning(4) notice(5) info(6) debug(7). `-p err` показує 0–3.
+
+## Перевизначення без редагування пакетного юніта
+
+```bash
+sudo systemctl edit {{service|nginx}}    # створює /etc/systemd/system/{{service|nginx}}.service.d/override.conf
+sudo systemctl daemon-reload
+```' WHERE slug = 'systemd-cheatsheet' AND created_at = updated_at AND (title IS NOT 'systemctl та journalctl — щоденна шпаргалка' OR summary IS NOT 'Керування сервісами, автозапуск, журнали з фільтрами за часом, юнітом і пріоритетом.' OR body IS NOT '## Сервіси
+
+```bash
+systemctl status {{service|nginx}}              # стан, PID, останні рядки журналу
+systemctl restart {{service|nginx}}             # перезапуск
+systemctl reload {{service|nginx}}              # перечитати конфіг без розриву з''єднань
+systemctl enable --now {{service|nginx}}        # автозапуск + старт одразу
+systemctl disable --now {{service|nginx}}
+systemctl is-active {{service|nginx}}; systemctl is-enabled {{service|nginx}}
+```
+
+## Що зламалося
+
+```bash
+systemctl --failed                  # усі юніти у стані failed
+systemctl list-units --type=service --state=running
+systemctl cat {{service|nginx}}                 # фактичний юніт з усіма drop-in
+systemctl show {{service|nginx}} -p Restart -p MainPID -p ExecMainStatus
+systemctl reset-failed              # прибрати failed-статуси після фіксу
+```
+
+## Журнали
+
+```bash
+journalctl -u {{service|nginx}} -f                       # хвіст журналу сервісу
+journalctl -u {{service|nginx}} --since "15 min ago"
+journalctl -u {{service|nginx}} -b -p err                # з поточного завантаження, лише помилки
+journalctl -k -b -1                          # ядро з ПОПЕРЕДНЬОГО завантаження (після краху)
+journalctl _PID=1234
+journalctl --disk-usage
+sudo journalctl --vacuum-size=500M           # обрізати журнал до 500 МБ
+```
+
+> Пріоритети `-p`: emerg(0) alert(1) crit(2) err(3) warning(4) notice(5) info(6) debug(7). `-p err` показує 0–3.
+
+## Перевизначення без редагування пакетного юніта
+
+```bash
+sudo systemctl edit {{service|nginx}}    # створює /etc/systemd/system/{{service|nginx}}.service.d/override.conf
 sudo systemctl daemon-reload
 ```');
 INSERT OR IGNORE INTO tags (name) VALUES ('systemd');
@@ -718,6 +1729,131 @@ systemd-analyze calendar "Mon..Fri 09:00"   # перевірити вираз On
 ```
 
 `Persistent=true` запускає пропущене завдання, якщо сервер був вимкнений у потрібний час — те, чого не вміє класичний cron.');
+UPDATE entries SET title = 'Власний systemd-сервіс і таймер замість cron', summary = 'Шаблон юніта з автоперезапуском, обмеженнями ресурсів і sandboxing, плюс timer для періодичних задач.', body = '## Сервіс
+
+Файл `/etc/systemd/system/myapp.service`:
+
+```ini
+[Unit]
+Description=My App API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=myapp
+Group=myapp
+WorkingDirectory=/opt/myapp
+EnvironmentFile=-/etc/myapp/env
+ExecStart=/opt/myapp/bin/server --port 8080
+Restart=on-failure
+RestartSec=5s
+# Ліміти ресурсів
+MemoryMax=512M
+CPUQuota=150%
+# Sandboxing
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/myapp
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemd-analyze verify /etc/systemd/system/myapp.service
+sudo systemctl daemon-reload && sudo systemctl enable --now myapp
+systemd-analyze security myapp       # оцінка ізоляції (менше = краще)
+```
+
+## Таймер замість cron
+
+`/etc/systemd/system/backup.service` — `Type=oneshot` з `ExecStart=/usr/local/bin/backup.sh`, а таймер:
+
+```ini
+[Unit]
+Description=Nightly backup
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+sudo systemctl enable --now backup.timer
+systemctl list-timers --all
+systemd-analyze calendar "Mon..Fri 09:00"   # перевірити вираз OnCalendar
+```
+
+`Persistent=true` запускає пропущене завдання, якщо сервер був вимкнений у потрібний час — те, чого не вміє класичний cron.' WHERE slug = 'systemd-service-template' AND created_at = updated_at AND (title IS NOT 'Власний systemd-сервіс і таймер замість cron' OR summary IS NOT 'Шаблон юніта з автоперезапуском, обмеженнями ресурсів і sandboxing, плюс timer для періодичних задач.' OR body IS NOT '## Сервіс
+
+Файл `/etc/systemd/system/myapp.service`:
+
+```ini
+[Unit]
+Description=My App API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=myapp
+Group=myapp
+WorkingDirectory=/opt/myapp
+EnvironmentFile=-/etc/myapp/env
+ExecStart=/opt/myapp/bin/server --port 8080
+Restart=on-failure
+RestartSec=5s
+# Ліміти ресурсів
+MemoryMax=512M
+CPUQuota=150%
+# Sandboxing
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/myapp
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemd-analyze verify /etc/systemd/system/myapp.service
+sudo systemctl daemon-reload && sudo systemctl enable --now myapp
+systemd-analyze security myapp       # оцінка ізоляції (менше = краще)
+```
+
+## Таймер замість cron
+
+`/etc/systemd/system/backup.service` — `Type=oneshot` з `ExecStart=/usr/local/bin/backup.sh`, а таймер:
+
+```ini
+[Unit]
+Description=Nightly backup
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+sudo systemctl enable --now backup.timer
+systemctl list-timers --all
+systemd-analyze calendar "Mon..Fri 09:00"   # перевірити вираз OnCalendar
+```
+
+`Persistent=true` запускає пропущене завдання, якщо сервер був вимкнений у потрібний час — те, чого не вміє класичний cron.');
 INSERT OR IGNORE INTO tags (name) VALUES ('systemd');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'systemd-service-template' AND t.name = 'systemd' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('cron');
@@ -726,17 +1862,74 @@ INSERT OR IGNORE INTO tags (name) VALUES ('linux');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'systemd-service-template' AND t.name = 'linux' AND e.created_at = e.updated_at;
 INSERT OR IGNORE INTO tags (name) VALUES ('hardening');
 INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = 'systemd-service-template' AND t.name = 'hardening' AND e.created_at = e.updated_at;
-INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('tls-cert-check', 'security', 'cheatsheet', 'medium', 'TLS-сертифікати — перевірка терміну, ланцюжка та SAN', 'openssl-команди, щоб дізнатися, коли закінчиться сертифікат, чи повний ланцюжок і чи збігається ключ.', '## Віддалений сервер
+INSERT OR IGNORE INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES ('tls-cert-check', 'security', 'cheatsheet', 'medium', 'TLS-сертифікати — перевірка терміну, ланцюжка та SAN', 'openssl-команди (домен і порт підставляються з панелі змінних), щоб дізнатися, коли закінчиться сертифікат, чи повний ланцюжок і чи збігається ключ.', '## Віддалений сервер
 
 ```bash
-echo | openssl s_client -connect example.com:443 -servername example.com 2>/dev/null \
+echo | openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} 2>/dev/null \
   | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
 # Скільки днів лишилось:
-echo | openssl s_client -connect example.com:443 -servername example.com 2>/dev/null \
+echo | openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} 2>/dev/null \
   | openssl x509 -noout -enddate | cut -d= -f2 | xargs -I{} date -d "{}" +%s \
   | awk -v now="$(date +%s)" ''{print int(($1-now)/86400) " днів"}''
 # Чи віддає сервер проміжні сертифікати:
-openssl s_client -connect example.com:443 -servername example.com -showcerts </dev/null | grep -c ''BEGIN CERT''
+openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} -showcerts </dev/null | grep -c ''BEGIN CERT''
+```
+
+## Локальні файли
+
+```bash
+openssl x509 -in cert.pem -noout -dates -subject
+openssl x509 -noout -modulus -in cert.pem | sha256sum   # має збігтися з ключем:
+openssl rsa  -noout -modulus -in key.pem  | sha256sum
+openssl verify -CAfile chain.pem cert.pem
+```
+
+## Let''s Encrypt
+
+```bash
+sudo certbot certificates
+sudo certbot renew --dry-run
+systemctl list-timers | grep certbot
+```');
+UPDATE entries SET title = 'TLS-сертифікати — перевірка терміну, ланцюжка та SAN', summary = 'openssl-команди (домен і порт підставляються з панелі змінних), щоб дізнатися, коли закінчиться сертифікат, чи повний ланцюжок і чи збігається ключ.', body = '## Віддалений сервер
+
+```bash
+echo | openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
+# Скільки днів лишилось:
+echo | openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} 2>/dev/null \
+  | openssl x509 -noout -enddate | cut -d= -f2 | xargs -I{} date -d "{}" +%s \
+  | awk -v now="$(date +%s)" ''{print int(($1-now)/86400) " днів"}''
+# Чи віддає сервер проміжні сертифікати:
+openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} -showcerts </dev/null | grep -c ''BEGIN CERT''
+```
+
+## Локальні файли
+
+```bash
+openssl x509 -in cert.pem -noout -dates -subject
+openssl x509 -noout -modulus -in cert.pem | sha256sum   # має збігтися з ключем:
+openssl rsa  -noout -modulus -in key.pem  | sha256sum
+openssl verify -CAfile chain.pem cert.pem
+```
+
+## Let''s Encrypt
+
+```bash
+sudo certbot certificates
+sudo certbot renew --dry-run
+systemctl list-timers | grep certbot
+```' WHERE slug = 'tls-cert-check' AND created_at = updated_at AND (title IS NOT 'TLS-сертифікати — перевірка терміну, ланцюжка та SAN' OR summary IS NOT 'openssl-команди (домен і порт підставляються з панелі змінних), щоб дізнатися, коли закінчиться сертифікат, чи повний ланцюжок і чи збігається ключ.' OR body IS NOT '## Віддалений сервер
+
+```bash
+echo | openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
+# Скільки днів лишилось:
+echo | openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} 2>/dev/null \
+  | openssl x509 -noout -enddate | cut -d= -f2 | xargs -I{} date -d "{}" +%s \
+  | awk -v now="$(date +%s)" ''{print int(($1-now)/86400) " днів"}''
+# Чи віддає сервер проміжні сертифікати:
+openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} -showcerts </dev/null | grep -c ''BEGIN CERT''
 ```
 
 ## Локальні файли

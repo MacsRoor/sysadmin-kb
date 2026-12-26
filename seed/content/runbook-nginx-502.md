@@ -13,7 +13,7 @@ tags: nginx, http, php-fpm, incident
 ### Підтвердити симптом і масштаб
 Усі URL чи окремі? Усі сервери за балансувальником чи один?
 ```bash
-curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' https://example.com/health
+curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' https://{{domain|example.com}}/health
 ```
 
 ### Прочитати error.log nginx
@@ -24,7 +24,7 @@ sudo tail -50 /var/log/nginx/error.log
 
 ### Перевірити, що бекенд запущений
 ```bash
-systemctl status php8.3-fpm || docker ps --filter name=app
+systemctl status {{backend|php8.3-fpm}} || docker ps --filter name={{container|app}}
 ```
 
 ### Перевірити адресу upstream
@@ -35,7 +35,7 @@ sudo nginx -T | grep -A3 -E 'upstream|proxy_pass|fastcgi_pass'; ss -tlnp; ls -l 
 
 ### Звернутися до бекенду напряму, оминаючи nginx
 ```bash
-curl -sv http://127.0.0.1:8080/health
+curl -sv http://127.0.0.1:{{backend_port|8080}}/health
 ```
 
 ### Перевірити вичерпання воркерів
@@ -53,7 +53,7 @@ dmesg -T | grep -iE 'killed process|out of memory' | tail
 ### Виправити та перезапустити бекенд
 Після правки конфігу — перевірка синтаксису і м'який reload.
 ```bash
-sudo nginx -t && sudo systemctl reload nginx; sudo systemctl restart php8.3-fpm
+sudo nginx -t && sudo systemctl reload nginx; sudo systemctl restart {{backend|php8.3-fpm}}
 ```
 
 ### Переконатися, що 502 зникли

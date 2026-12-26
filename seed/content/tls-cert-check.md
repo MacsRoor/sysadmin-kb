@@ -4,20 +4,20 @@ section: security
 kind: cheatsheet
 severity: medium
 title: TLS-сертифікати — перевірка терміну, ланцюжка та SAN
-summary: openssl-команди, щоб дізнатися, коли закінчиться сертифікат, чи повний ланцюжок і чи збігається ключ.
+summary: openssl-команди (домен і порт підставляються з панелі змінних), щоб дізнатися, коли закінчиться сертифікат, чи повний ланцюжок і чи збігається ключ.
 tags: tls, openssl, certbot, security
 ---
 ## Віддалений сервер
 
 ```bash
-echo | openssl s_client -connect example.com:443 -servername example.com 2>/dev/null \
+echo | openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} 2>/dev/null \
   | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
 # Скільки днів лишилось:
-echo | openssl s_client -connect example.com:443 -servername example.com 2>/dev/null \
+echo | openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} 2>/dev/null \
   | openssl x509 -noout -enddate | cut -d= -f2 | xargs -I{} date -d "{}" +%s \
   | awk -v now="$(date +%s)" '{print int(($1-now)/86400) " днів"}'
 # Чи віддає сервер проміжні сертифікати:
-openssl s_client -connect example.com:443 -servername example.com -showcerts </dev/null | grep -c 'BEGIN CERT'
+openssl s_client -connect {{domain|example.com}}:{{port|443}} -servername {{domain|example.com}} -showcerts </dev/null | grep -c 'BEGIN CERT'
 ```
 
 ## Локальні файли

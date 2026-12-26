@@ -5,6 +5,7 @@ import { GOOGLE_LABEL, isGoogleBusy, markGoogleBusy } from '../google-login.js'
 import { $, debounce, esc, KIND_LABEL, kindBadge, severityBadge, slugify, toast } from '../dom.js'
 import { renderMarkdown } from '../markdown.js'
 import { entryVars } from '../template-vars.js'
+import { clearApiCache } from '../offline.js'
 
 const SEVERITIES = ['info', 'low', 'medium', 'high', 'critical']
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -361,6 +362,7 @@ export async function renderAdmin(main, { mode, slug, query }, ctx) {
       toast(error.message, 'error')
     }
     setLoggedOut() // hides «Адмін» + «Редагувати» immediately
+    await clearApiCache() // nothing seen during the admin session stays in the offline cache
     toast('Ви вийшли з адмінки')
     renderAdmin(main, { mode: 'list' }, ctx)
   }

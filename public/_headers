@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
@@ -9,4 +9,11 @@
   Cache-Control: public, max-age=0, must-revalidate
 
 /css/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+# The service worker must never be served from the HTTP cache: browsers then always see a new release.
+/sw.js
+  Cache-Control: no-cache
+
+/manifest.webmanifest
   Cache-Control: public, max-age=0, must-revalidate

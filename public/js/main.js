@@ -9,6 +9,7 @@ import { renderEntry } from './views/entry.js'
 import { renderHome } from './views/home.js'
 import { cleanLegalUrl, renderLegal } from './views/legal.js'
 import { TOOL_TABS, renderTools } from './views/tools.js'
+import { initOffline, isOfflineError, offlineNoticeHtml } from './offline.js'
 
 const main = $('#main')
 let cleanup = null
@@ -85,7 +86,7 @@ async function route() {
     if (signal.aborted) { if (typeof result === 'function') result(); return }
     cleanup = result
   } catch (error) {
-    if (!signal.aborted) main.innerHTML = `<div class="empty"><b>ERR</b>${esc(error.message)}</div>`
+    if (!signal.aborted) main.innerHTML = isOfflineError(error) ? offlineNoticeHtml('Ця сторінка') : `<div class="empty"><b>ERR</b>${esc(error.message)}</div>`
   }
 }
 
@@ -205,6 +206,7 @@ function initCopyButtons() {
 }
 
 initTheme()
+initOffline() // service worker + offline indicator (no-op where service workers are unavailable)
 initMenu()
 installGoogleButtonReset() // Back from Google restores a clickable button, not a stuck spinner
 initShortcuts()

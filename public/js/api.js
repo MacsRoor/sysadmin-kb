@@ -2,6 +2,7 @@
 // After an admin create/update/delete, this tab reads public data fresh for a while (see markContentChanged);
 // ordinary visitors keep the normal browser + edge caching.
 import { store } from './dom.js'
+import { clearApiCache, reportNetwork } from './offline.js'
 
 const TOKEN_KEY = 'kb.admin.token'
 const CHANGED_KEY = 'kb.content-changed-at'
@@ -50,8 +51,11 @@ async function request(path, { method = 'GET', body, admin = false, fresh = fals
       cache: admin || fresh ? 'no-store' : refresh ? 'reload' : 'default',
     })
   } catch {
+    reportNetwork(false)
     throw new ApiError(0, 'Немає з’єднання з сервером.')
   }
+  // The service worker marks answers it served from its offline copy.
+  reportNetwork(response.headers.get('X-KB-Offline') !== '1')
   const json = await response.json().catch(() => ({}))
   if (!response.ok || json.success === false) {
     throw new ApiError(response.status, json.error ?? `HTTP ${response.status}`, json)
@@ -62,6 +66,7 @@ async function request(path, { method = 'GET', body, admin = false, fresh = fals
 async function mutate(path, method, body) {
   const result = await request(path, { method, body, admin: true })
   markContentChanged()
+  await clearApiCache() // the offline copies of lists / meta / entries are stale now
   return result
 }
 

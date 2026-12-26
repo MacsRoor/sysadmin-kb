@@ -4,6 +4,7 @@ import { api } from '../api.js'
 import { $, esc, hasSearchableTerm, KIND_LABEL, MIN_SEARCH_TERM, plural, SEVERITIES, SEVERITY_LABEL, store, toast } from '../dom.js'
 import { MAX_FILTER_TAGS, parseTagList, serializeTags, toggleTag } from '../tag-filter.js'
 import { entryItem } from './entry-item.js'
+import { isOfflineError, offlineNoticeHtml } from '../offline.js'
 import { closeOpenPopover } from './popover-core.js'
 import { dotHtml, openSelectPopover } from './select-popover.js'
 import { openTagPopover, sameTagSet } from './tag-popover.js'
@@ -191,7 +192,9 @@ export async function renderHome(main, query, ctx) {
     $('#entries', main).innerHTML = ''
     const empty = $('#empty', main)
     empty.hidden = false
-    empty.innerHTML = `<p>Не вдалося завантажити записи: ${esc(error.message)}</p>`
+    empty.innerHTML = isOfflineError(error)
+      ? offlineNoticeHtml('Цей список (з такими фільтрами)', { wrap: false })
+      : `<p>Не вдалося завантажити записи: ${esc(error.message)}</p>`
   }
 
   const bar = $('.filterbar', main)

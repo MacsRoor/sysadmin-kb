@@ -510,6 +510,13 @@ dialog::backdrop { background: rgb(17 24 39 / .35); }
 .shortcuts dd { margin: 0; color: var(--muted); }
 .toast { position: fixed; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; max-width: calc(100vw - 32px); padding: 9px 14px; border-radius: var(--r); background: var(--primary); color: var(--primary-ink); font: 500 13px var(--sans); box-shadow: var(--shadow-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .toast[data-kind="error"] { background: var(--danger); color: #fff; }
+/* offline indicator: small, out of the way (bottom-left), never covers the toast (bottom-centre) */
+.offline-pill { position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 55; display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 32px); padding: 6px 12px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--bg); color: var(--text-2); font: 500 12.5px var(--sans); box-shadow: var(--shadow-lg); }
+.offline-pill[hidden] { display: none; }
+.offline-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex-shrink: 0; }
+.offline-notice b { display: block; margin-bottom: 8px; font: 650 16px var(--sans); color: var(--text); }
+.offline-notice .muted { font-size: 13px; }
+@media (max-width: 720px) { .offline-pill { left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); white-space: nowrap; } }
 
 /* ---------- responsive ---------- */
 @media (max-width: 1000px) { .editor-split { grid-template-columns: 1fr; } }

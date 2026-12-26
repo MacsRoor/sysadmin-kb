@@ -6,6 +6,7 @@ import { entryVars } from '../template-vars.js'
 import { entryList } from './entry-item.js'
 import { mountRunbook } from './runbook.js'
 import { mountVarsPanel } from './vars-panel.js'
+import { isOfflineError, offlineNoticeHtml } from '../offline.js'
 
 function related(items, current, sectionsById) {
   const others = items.filter((e) => e.slug !== current).slice(0, 4)
@@ -21,7 +22,10 @@ export async function renderEntry(main, slug, query, ctx) {
   try {
     entry = await api.entry(slug, { fresh })
   } catch (error) {
-    if (!signal?.aborted) main.innerHTML = `<div class="empty"><b>${error.status === 404 ? '404' : 'ERR'}</b>${esc(error.message)} <a href="#/">До бібліотеки</a></div>`
+    if (signal?.aborted) return null
+    main.innerHTML = isOfflineError(error)
+      ? offlineNoticeHtml('Цей запис')
+      : `<div class="empty"><b>${error.status === 404 ? '404' : 'ERR'}</b>${esc(error.message)} <a href="#/">До бібліотеки</a></div>`
     return null
   }
   const meta = await ctx.meta(fresh)

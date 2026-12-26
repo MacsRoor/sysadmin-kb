@@ -3,7 +3,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v0.5.0** · прод: https://opornyk.pp.ua
+**v0.6.0** · прод: https://opornyk.pp.ua
 
 ## Можливості
 
@@ -30,6 +30,10 @@ runbook'и для інцидентів. Працює повністю на **Clo
   - конструктор команд **tar / rsync / find** (шаблони, прапорці з поясненнями, коректне екранування для shell);
   - **декодер TLS-сертифіката (PEM)** на чистому JS: Subject/Issuer, SAN, терміни й статус, SHA-256, ланцюжки.
   Поля генераторів перевіряються за allow-list — перенос рядка чи `;` не додадуть директиву.
+- **Офлайн-режим (PWA):** сайт встановлюється як застосунок; інтерфейс, усі інструменти й раніше відкриті
+  публічні записи працюють без мережі. Service Worker кешує лише публічні GET з `Cache-Control: public`
+  (ніколи — адмінку, авторизацію, `Authorization`/`X-KB-Fresh`, `private`/`no-store`) і очищає копію
+  записів після змін в адмінці та виходу з неї.
 - Адмінка (CRUD записів, редактор із превʼю): вхід через **Google OAuth2** або **токен**; для гостей
   усі адмін-елементи приховані.
 
@@ -85,9 +89,15 @@ public/
                                 systemd-unit.js, nginx-proxy.js, config-fields.js (allow-list полів)
                                 cmd-builder.js (tar / rsync / find, shellQuote)
                                 asn1.js, x509.js (DER/PEM з лімітами глибини й розміру, SHA-256 через Web Crypto)
-  _headers                    CSP, HSTS, Referrer/Permissions-Policy; CSS/JS з `max-age=0, must-revalidate`
-                              (після деплою відвідувачі одразу отримують нові стилі; запити статики квоту не витрачають)
-tests/                        228 тестів: генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
+  manifest.webmanifest        PWA-маніфест (standalone, іконки, shortcuts)
+  icons/                      іконки застосунку: SVG, PNG 192/512, maskable 512, apple-touch
+  sw.js                       Service Worker (модуль): прекеш оболонки, network-first для публічного API,
+                              офлайн-копія, самовідновлення кешу; VERSION = версія релізу
+  js/sw-policy.js             чисті правила кешування (allow-list, Cache-Control, очищення, список прекешу)
+  js/offline.js               реєстрація SW, індикатор офлайну, очищення API-кешу після мутацій / виходу
+  _headers                    CSP (+ worker-src / manifest-src), HSTS, Referrer/Permissions-Policy;
+                              CSS/JS з `max-age=0, must-revalidate`, /sw.js з `no-cache`
+tests/                        256 тестів: правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 

@@ -10,16 +10,17 @@ export interface Env {
   /** Secrets for "Sign in with Google" (all optional; login is enabled only when all are set). */
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
-  /** ≥32 random chars; signs the session cookie with HMAC-SHA256. Rotating it logs everyone out. */
+  /** Legacy (≤ v0.7: signed cookies). Sessions now live in D1; the value is no longer used. */
   SESSION_SECRET?: string
-  /** Comma-separated list of Google emails allowed into the admin. */
+  /** Owner bootstrap: these Google emails become super_admin only while no active super_admin exists. */
   ALLOWED_ADMIN_EMAIL?: string
   ASSETS?: Fetcher
   PUBLIC_RATE_LIMIT?: RateLimiter
   ADMIN_RATE_LIMIT?: RateLimiter
 }
 
-export type AppEnv = { Bindings: Env }
+/** Set by requireActor: who is calling (the user's current role, re-read on every request). */
+export type AppEnv = { Bindings: Env; Variables: { actor: import('./rbac').Actor } }
 
 export const KINDS = ['article', 'cheatsheet', 'runbook'] as const
 export const SEVERITIES = ['info', 'low', 'medium', 'high', 'critical'] as const

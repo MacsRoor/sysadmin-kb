@@ -18,9 +18,10 @@ describe('clean URL routes', () => {
     for (const id of TOOL_IDS) expect(matchRoute(`/tools/${id}`)).toEqual({ name: 'tools', params: [id] })
     expect(matchRoute('/privacy')).toEqual({ name: 'legal', params: ['privacy'] })
     expect(matchRoute('/terms')).toEqual({ name: 'legal', params: ['terms'] })
-    expect(matchRoute('/admin')).toEqual({ name: 'admin', params: [undefined, undefined] })
-    expect(matchRoute('/admin/new')).toEqual({ name: 'admin', params: ['new', undefined] })
-    expect(matchRoute('/admin/edit/tls-cert-check')).toEqual({ name: 'admin', params: ['edit', 'tls-cert-check'] })
+    expect(matchRoute('/admin')).toEqual({ name: 'admin', params: [undefined, undefined, undefined] })
+    expect(matchRoute('/admin/new')).toEqual({ name: 'admin', params: ['new', undefined, undefined] })
+    for (const tab of ['users', 'audit', 'sessions']) expect(matchRoute(`/admin/${tab}`)).toEqual({ name: 'admin', params: [tab, undefined, undefined] })
+    expect(matchRoute('/admin/edit/tls-cert-check')).toEqual({ name: 'admin', params: [undefined, 'edit', 'tls-cert-check'] })
   })
 
   it('tolerates a trailing slash, rejects everything else', () => {
@@ -29,7 +30,7 @@ describe('clean URL routes', () => {
     expect(normalizePath('/tools/')).toBe('/tools')
     expect(normalizePath('/')).toBe('/')
     for (const path of ['/e/tls-cert-check', '/entry/', '/entry/Bad_Slug', '/entry/a/b', `/entry/${'a'.repeat(121)}`,
-      '/tools/rm-rf', '/api/meta', '/sitemap.xml', '/robots.txt', '/sw.js', '/index.html', '/PRIVACY', '/admin/drop']) {
+      '/tools/rm-rf', '/api/meta', '/sitemap.xml', '/robots.txt', '/sw.js', '/index.html', '/PRIVACY', '/admin/drop', '/admin/edit', '/admin/users/1', '/admin/new/x']) {
       expect(matchRoute(path), path).toBeNull()
     }
   })

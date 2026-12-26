@@ -27,7 +27,7 @@ describe('admin auth', () => {
     const res = await call(env, '/api/admin/session', { token })
     expect(res.status).toBe(401)
     expect(res.headers.get('www-authenticate')).toMatch(/Bearer/)
-    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
   })
 
   it('does not accept the token from the URL', async () => {
@@ -57,7 +57,7 @@ describe('admin auth', () => {
 
 describe('admin CRUD', () => {
   it('creates, reads, updates (incl. slug rename) and deletes an entry', async () => {
-    const created = await call(env, '/api/admin/entries', { method: 'POST', body: article, token: TOKEN })
+    const created = await call(env, '/api/admin/entries', { method: 'POST', body: { ...article, status: 'published' }, token: TOKEN })
     expect(created).toMatchObject({ status: 201, body: { data: { slug: 'test-article' } } })
 
     const read = await call(env, '/api/entries/test-article')
@@ -83,6 +83,9 @@ describe('admin CRUD', () => {
 
     expect((await call(env, '/api/admin/entries/test-runbook', { method: 'DELETE', token: TOKEN })).status).toBe(200)
     expect((await call(env, '/api/entries/test-runbook')).status).toBe(404)
+    // DELETE = soft delete (trash): gone publicly, still restorable; a second DELETE is a state conflict.
+    expect((await call(env, '/api/admin/entries/test-runbook', { method: 'DELETE', token: TOKEN })).status).toBe(409)
+    expect((await call(env, '/api/admin/entries/test-runbook/purge', { method: 'DELETE', token: TOKEN })).status).toBe(200)
     expect((await call(env, '/api/admin/entries/test-runbook', { method: 'DELETE', token: TOKEN })).status).toBe(404)
     expect((await call(env, '/api/entries?q=тестова')).body.data).toEqual([])
   })

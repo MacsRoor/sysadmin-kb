@@ -11,7 +11,6 @@ APP_ACCESS_TOKEN=REPLACE_WITH_LONG_RANDOM_STRING
 #                           https://opornyk.pp.ua/api/auth/google/callback
 GOOGLE_CLIENT_ID=REPLACE_ME.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=REPLACE_ME
-# >= 32 random characters; signs the session cookie (HMAC-SHA256). Changing it logs everyone out.
-SESSION_SECRET=REPLACE_WITH_LONG_RANDOM_STRING_AT_LEAST_32_CHARS
-# Comma-separated list of Google accounts allowed into the admin.
+# Bootstrap only: the Google account(s) that may become the first super_admin while no active super_admin
+# exists. Everyone else needs an invite (Admin → Users and roles). Sessions are server-side (D1), no secret.
 ALLOWED_ADMIN_EMAIL=you@gmail.com

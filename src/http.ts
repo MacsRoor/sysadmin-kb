@@ -4,6 +4,10 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 /** Public GET responses: browsers and the edge may reuse them briefly (fewer D1 reads). */
 export const PUBLIC_CACHE = 'public, max-age=60, stale-while-revalidate=600'
 export const NO_STORE = 'no-store'
+/** Everything behind a login (CMS, users, sessions, audit, auth): never stored by any cache, shared or not. */
+export const PRIVATE_NO_STORE = 'private, no-store'
+/** API areas behind a login; the service worker mirrors this list (never cached offline). */
+export const PRIVATE_PREFIXES = ['/api/admin', '/api/auth', '/api/users', '/api/sessions', '/api/audit'] as const
 /** JSON API never renders HTML: forbid every resource type and framing. */
 export const API_CSP = "default-src 'none'; frame-ancestors 'none'"
 /** HTTPS only: over plain http (local `wrangler dev`) browsers ignore it anyway, and it must not stick to localhost. */

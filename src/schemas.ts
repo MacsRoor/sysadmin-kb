@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ENTRY_STATUSES, ROLES } from './rbac'
 import { KINDS, SEVERITIES, SORTS } from './types'
 
 // Ukrainian messages for every built-in check; the most common ones below get explicit, friendlier text.
@@ -64,32 +65,98 @@ export const listQuerySchema = z.object({
 
 export type ListQuery = z.infer<typeof listQuerySchema>
 
-const stepSchema = z.object({
+const stepSchema = z.strictObject({
   title: z.string().trim().min(1, 'Назва кроку не може бути порожньою').max(200, 'Назва кроку: не більше 200 символів'),
   details: z.string().trim().max(2000, 'Пояснення кроку: не більше 2000 символів').default(''),
   command: z.string().trim().max(4000, 'Команда кроку: не більше 4000 символів').default(''),
-})
+}, { error: (issue) => (issue.code === 'unrecognized_keys' ? `Невідоме поле кроку: ${issue.keys.join(', ')}` : undefined) })
+
+/**
+ * Content fields only — an allow-list. Anything else in the body (status, author_id, role, deleted_at, published_at,
+ * id …) is REJECTED with 400 rather than silently dropped (BOPLA / mass assignment): lifecycle and ownership change
+ * only through their own endpoints, each with its own permission check.
+ */
+const entryShape = {
+  slug,
+  section: slug,
+  kind,
+  severity: severity.default('info'),
+  title: z.string({ error: 'Вкажіть заголовок' }).trim().min(3, 'Заголовок: мінімум 3 символи').max(160, 'Заголовок: не більше 160 символів'),
+  summary: z.string().trim().max(400, 'Короткий опис: не більше 400 символів').default(''),
+  body: z.string().max(50_000, 'Текст: не більше 50 000 символів').default(''),
+  tags: z
+    .array(z.string().max(32, 'Тег: не більше 32 символів'))
+    .max(12, 'Не більше 12 тегів')
+    .default([])
+    .transform((tags) => [...new Set(tags.map(normalizeTag).filter(Boolean))]),
+  steps: z.array(stepSchema).max(60, 'Не більше 60 кроків').default([]),
+}
+
+const objectError = (issue: { code?: string; keys?: string[]; input?: unknown }) => {
+  if (issue.code === 'unrecognized_keys') return `Поле не дозволене: ${(issue.keys ?? []).join(', ')}`
+  return issue.input === null || typeof issue.input !== 'object' || Array.isArray(issue.input) ? 'Очікується JSON-обʼєкт запису' : undefined
+}
+
+const runbookNeedsSteps = { message: 'Runbook має містити хоча б один крок', path: ['steps'] }
 
 export const entryInputSchema = z
-  .object({
-    slug,
-    section: slug,
-    kind,
-    severity: severity.default('info'),
-    title: z.string({ error: 'Вкажіть заголовок' }).trim().min(3, 'Заголовок: мінімум 3 символи').max(160, 'Заголовок: не більше 160 символів'),
-    summary: z.string().trim().max(400, 'Короткий опис: не більше 400 символів').default(''),
-    body: z.string().max(50_000, 'Текст: не більше 50 000 символів').default(''),
-    tags: z
-      .array(z.string().max(32, 'Тег: не більше 32 символів'))
-      .max(12, 'Не більше 12 тегів')
-      .default([])
-      .transform((tags) => [...new Set(tags.map(normalizeTag).filter(Boolean))]),
-    steps: z.array(stepSchema).max(60, 'Не більше 60 кроків').default([]),
-  }, { error: 'Очікується JSON-обʼєкт запису' })
-  .refine((e) => e.kind !== 'runbook' || e.steps.length > 0, { message: 'Runbook має містити хоча б один крок', path: ['steps'] })
+  .strictObject(entryShape, { error: objectError })
+  .refine((e) => e.kind !== 'runbook' || e.steps.length > 0, runbookNeedsSteps)
   .transform((e) => (e.kind === 'runbook' ? e : { ...e, steps: [] }))
 
 export type EntryInput = z.infer<typeof entryInputSchema>
+
+/** Create = content + the starting status. Only draft or published; publishing needs entry.publish (checked in the route). */
+export const entryCreateSchema = z
+  .strictObject({ ...entryShape, status: z.enum(['draft', 'published'], { error: 'status: лише draft або published' }).default('draft') }, { error: objectError })
+  .refine((e) => e.kind !== 'runbook' || e.steps.length > 0, runbookNeedsSteps)
+  .transform((e) => (e.kind === 'runbook' ? e : { ...e, steps: [] }))
+
+export type EntryCreateInput = z.infer<typeof entryCreateSchema>
+
+const strictError = (label: string) => (issue: { code?: string; keys?: string[] }) =>
+  issue.code === 'unrecognized_keys' ? `Поле не дозволене: ${(issue.keys ?? []).join(', ')}` : label
+
+export const transitionSchema = z.strictObject({
+  to: z.enum(ENTRY_STATUSES, { error: 'to: draft, in_review, published або archived' }),
+}, { error: strictError('Очікується {"to": "<статус>"}') })
+
+export const authorChangeSchema = z.strictObject({
+  authorId: z.number({ error: 'authorId: очікується число' }).int().positive(),
+}, { error: strictError('Очікується {"authorId": <id>}') })
+
+const role = z.enum(ROLES, { error: 'role: невідома роль' })
+
+export const inviteSchema = z.strictObject({
+  email: z.email({ error: 'Некоректний email' }).max(254, 'Email задовгий').transform((e) => e.toLowerCase()),
+  role,
+  displayName: z.string().trim().max(80, 'Імʼя: не більше 80 символів').default(''),
+}, { error: strictError('Очікується {"email", "role"}') })
+
+export const roleChangeSchema = z.strictObject({ role }, { error: strictError('Очікується {"role": "<роль>"}') })
+
+export const statusChangeSchema = z.strictObject({
+  status: z.enum(['active', 'blocked'], { error: 'status: active або blocked' }),
+}, { error: strictError('Очікується {"status": "active" | "blocked"}') })
+
+export const ADMIN_LIST_VIEWS = ['all', 'draft', 'in_review', 'published', 'archived', 'trash'] as const
+
+export const adminListSchema = z.object({
+  view: z.enum(ADMIN_LIST_VIEWS, { error: 'view: all, draft, in_review, published, archived або trash' }).default('all'),
+  q: z.string().trim().max(100, 'Пошуковий запит: не більше 100 символів').optional(),
+  page: z.coerce.number().int().min(1).max(200).default(1),
+  limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(30),
+})
+export type AdminListQuery = z.infer<typeof adminListSchema>
+
+export const auditQuerySchema = z.object({
+  action: z.string().trim().regex(/^[a-z_.]{1,40}$/, 'action: некоректне значення').optional(),
+  actor: z.coerce.number().int().positive().optional(),
+  target_type: z.enum(['entry', 'user', 'session'], { error: 'target_type: entry, user або session' }).optional(),
+  target_id: z.string().trim().max(80).optional(),
+  before: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+})
 
 export function firstIssue(error: z.ZodError): string {
   const issue = error.issues[0]

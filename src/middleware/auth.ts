@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono'
-import { readSession, sessionAuthEnabled } from '../auth/session'
+import { googleLoginEnabled, readSessionActor } from '../auth/session'
 import { isSameOrigin, jsonError } from '../http'
+import { can, type Actor, type Permission } from '../rbac'
 import type { AppEnv, RateLimiter } from '../types'
 
 const encoder = new TextEncoder()
@@ -30,38 +31,59 @@ function readBearer(header: string | undefined): string | null {
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
+/** Break-glass access token: full owner rights, no user row; every action is audited with `via: token`. */
+export const TOKEN_ACTOR: Actor = Object.freeze({ userId: null, role: 'super_admin', via: 'token', sessionId: null, email: null })
+
+export const UNAUTHORIZED = 'Потрібен вхід.'
+export const FORBIDDEN = 'Недостатньо прав для цієї дії.'
+
 function unauthorized(c: Context<AppEnv>) {
   c.header('WWW-Authenticate', 'Bearer realm="sysadmin-kb"')
-  return jsonError(c, 401, 'Невірний або відсутній токен доступу.')
+  return jsonError(c, 401, UNAUTHORIZED)
+}
+
+export const forbidden = (c: Context<AppEnv>) => jsonError(c, 403, FORBIDDEN)
+
+type Resolved = { actor: Actor } | { invalidToken: true } | null
+
+/** Bearer (if present, it must be right — no silent fallback to the cookie), else the session cookie. */
+export async function resolveActor(c: Context<AppEnv>): Promise<Resolved> {
+  const provided = readBearer(c.req.header('Authorization'))
+  if (provided) {
+    const expected = c.env.APP_ACCESS_TOKEN
+    return expected && tokensMatch(provided, expected) ? { actor: TOKEN_ACTOR } : { invalidToken: true }
+  }
+  const actor = await readSessionActor(c)
+  return actor ? { actor } : null
 }
 
 /**
- * Admin access = EITHER `Authorization: Bearer <APP_ACCESS_TOKEN>` OR a valid signed Google session
- * cookie. A Bearer header, if present, must be correct (no silent fallback to the cookie).
- * Cookie-authenticated state changes must come from our own origin (CSRF defence on top of SameSite=Lax).
+ * Any authenticated actor (any role, incl. viewer). Cookie-authenticated state changes must come from our own
+ * origin (CSRF defence on top of SameSite=Lax). Sets c.var.actor.
  */
-export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const expected = c.env.APP_ACCESS_TOKEN
-  const sessions = sessionAuthEnabled(c.env)
-  if (!expected && !sessions) return jsonError(c, 503, 'Адмінку не налаштовано: задайте APP_ACCESS_TOKEN або Google-вхід.')
-
-  const provided = readBearer(c.req.header('Authorization'))
-  if (provided) {
-    if (expected && tokensMatch(provided, expected)) return next()
-    return unauthorized(c)
+export const requireActor: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!c.env.APP_ACCESS_TOKEN && !googleLoginEnabled(c.env)) {
+    return jsonError(c, 503, 'Вхід не налаштовано: задайте APP_ACCESS_TOKEN або Google-вхід.')
   }
-
-  const session = await readSession(c)
-  if (!session) return unauthorized(c)
-  if (UNSAFE_METHODS.has(c.req.method) && !isSameOrigin(c)) return jsonError(c, 403, 'Запит з чужого джерела відхилено.')
+  const resolved = await resolveActor(c)
+  if (!resolved || 'invalidToken' in resolved) return unauthorized(c)
+  if (resolved.actor.via === 'session' && UNSAFE_METHODS.has(c.req.method) && !isSameOrigin(c)) {
+    return jsonError(c, 403, 'Запит з чужого джерела відхилено.')
+  }
+  c.set('actor', resolved.actor)
   await next()
 }
 
-/** Non-blocking variant of requireAdmin for public routes: is this request from an admin? (no D1 reads) */
+/** Route-level gate (deny by default); resource-level checks happen in the handler with canOnEntry. */
+export const requirePermission = (permission: Permission): MiddlewareHandler<AppEnv> => async (c, next) => {
+  if (!can(c.get('actor'), permission)) return forbidden(c)
+  await next()
+}
+
+/** Non-blocking: may this request bypass public caches (X-KB-Fresh)? Only CMS users. */
 export async function isAdminRequest(c: Context<AppEnv>): Promise<boolean> {
-  const provided = readBearer(c.req.header('Authorization'))
-  if (provided) return Boolean(c.env.APP_ACCESS_TOKEN && tokensMatch(provided, c.env.APP_ACCESS_TOKEN))
-  return (await readSession(c)) !== null
+  const resolved = await resolveActor(c)
+  return Boolean(resolved && 'actor' in resolved && can(resolved.actor, 'cms.access'))
 }
 
 export function rateLimit(pick: (env: AppEnv['Bindings']) => RateLimiter | undefined): MiddlewareHandler<AppEnv> {

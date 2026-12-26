@@ -57,7 +57,8 @@ const attr = (html: string, re: RegExp) => html.match(re)?.[1]
 const write = (env: Env, path: string, method: string, body?: unknown) => app.request(`${SITE_ORIGIN}${path}`, {
   method,
   headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
-  body: body === undefined ? undefined : JSON.stringify(body),
+  // New entries start as drafts since v0.8; these suites test the public side, so they publish on create.
+  body: body === undefined ? undefined : JSON.stringify(method === 'POST' && path === '/api/admin/entries' ? { status: 'published', ...(body as object) } : body),
 }, env)
 
 const draft = (slug: string, title: string, summary = 'перевірка SEO') => ({
@@ -75,8 +76,8 @@ describe('Worker pages: /entry/:slug, /sitemap.xml, /robots.txt', () => {
     const counting = countingDb(created.env.DB)
     counter = counting.counter
     env = { ...created.env, DB: counting.db, ASSETS: assets }
-  })
-  afterAll(async () => dispose())
+  }, 60_000)
+  afterAll(async () => dispose?.())
   afterEach(() => vi.unstubAllGlobals())
 
   const page = (path: string, base = SITE_ORIGIN) => app.request(`${base}${path}`, {}, env)

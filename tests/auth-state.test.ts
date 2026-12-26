@@ -48,7 +48,7 @@ describe('auth-state (admin UI visibility)', () => {
 
   it('Google session -> admin, and a stale token is dropped so it cannot shadow the cookie', async () => {
     env.store.set('kb.admin.token', JSON.stringify('stale'))
-    mockApi(() => json({ success: true, data: { authenticated: true, email: 'me@gmail.com', google: true } }))
+    mockApi(() => json({ success: true, data: { authenticated: true, email: 'me@gmail.com', role: 'editor', permissions: ['cms.access', 'entry.edit.any'], google: true } }))
     const { checkAuth, isAdmin } = await freshModule()
     expect(await checkAuth()).toMatchObject({ ok: true, kind: 'google', email: 'me@gmail.com' })
     expect(isAdmin()).toBe(true)
@@ -62,10 +62,10 @@ describe('auth-state (admin UI visibility)', () => {
     mockApi((url, init) => {
       if (url === '/api/auth/status') return json({ success: true, data: { authenticated: false, google: false } })
       const auth = (init?.headers as Record<string, string>)?.Authorization
-      return auth === 'Bearer good' ? json({ success: true, data: {} }) : json({ success: false, error: 'no' }, 401)
+      return auth === 'Bearer good' ? json({ success: true, data: { role: 'super_admin', permissions: ['cms.access', 'users.manage'] } }) : json({ success: false, error: 'no' }, 401)
     })
     const { checkAuth, isAdmin } = await freshModule()
-    expect(await checkAuth()).toMatchObject({ ok: true, kind: 'token' })
+    expect(await checkAuth()).toMatchObject({ ok: true, kind: 'token', role: 'super_admin' })
     expect(isAdmin()).toBe(true)
     env.store.set('kb.admin.token', JSON.stringify('bad'))
     expect(await checkAuth({ force: true })).toMatchObject({ ok: false, message: 'Невірний токен.' })
@@ -74,7 +74,7 @@ describe('auth-state (admin UI visibility)', () => {
   })
 
   it('caches the startup check and setLoggedOut hides admin UI immediately', async () => {
-    const calls = mockApi(() => json({ success: true, data: { authenticated: true, email: 'me@gmail.com', google: true } }))
+    const calls = mockApi(() => json({ success: true, data: { authenticated: true, email: 'me@gmail.com', role: 'editor', permissions: ['cms.access', 'entry.edit.any'], google: true } }))
     const { checkAuth, isAdmin, setLoggedOut } = await freshModule()
     await checkAuth()
     await checkAuth()
@@ -84,6 +84,28 @@ describe('auth-state (admin UI visibility)', () => {
     expect((document.documentElement as unknown as { dataset: Record<string, string> }).dataset.admin).toBe('false')
     expect(await checkAuth()).toMatchObject({ ok: false })
     expect(calls).toHaveLength(1) // logout result is cached; no extra probe
+  })
+
+  it('a signed-in viewer is authenticated but has no CMS: admin UI stays hidden; edit links follow entry.edit.any', async () => {
+    mockApi(() => json({ success: true, data: { authenticated: true, email: 'v@gmail.com', role: 'viewer', permissions: ['sessions.own'], google: true } }))
+    const { checkAuth, isAdmin, can } = await freshModule()
+    expect(await checkAuth()).toMatchObject({ ok: true, role: 'viewer' })
+    expect(isAdmin()).toBe(false)
+    expect(can('sessions.own')).toBe(true)
+    const dataset = (document.documentElement as unknown as { dataset: Record<string, string> }).dataset
+    expect(dataset).toMatchObject({ admin: 'false', editAny: 'false' })
+  })
+
+  it('an author gets the CMS but not the edit-any links; malformed permissions deny everything', async () => {
+    mockApi(() => json({ success: true, data: { authenticated: true, role: 'author', permissions: ['cms.access'], google: false } }))
+    let mod = await freshModule()
+    await mod.checkAuth()
+    const dataset = (document.documentElement as unknown as { dataset: Record<string, string> }).dataset
+    expect(dataset).toMatchObject({ admin: 'true', editAny: 'false' })
+    mockApi(() => json({ success: true, data: { authenticated: true, role: 'editor', permissions: 'cms.access', google: false } }))
+    mod = await freshModule()
+    await mod.checkAuth()
+    expect(mod.isAdmin()).toBe(false)
   })
 
   it('network failure never throws and keeps admin UI hidden', async () => {

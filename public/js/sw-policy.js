@@ -1,6 +1,7 @@
 // Service-worker caching rules as pure functions (unit-tested; imported by /sw.js).
 // Fail-closed: anything not explicitly allow-listed is passed straight to the network and never stored.
-// Ready for Phase 5 (RBAC, private drafts): authenticated / private / no-store traffic is never cached.
+// Authenticated / private / no-store traffic (CMS, users, sessions, audit, auth) is never cached: only the explicit
+// public read API below is. Drafts never reach a public route, so they cannot land in the offline copy either.
 
 import { matchRoute } from './router.js'
 
@@ -19,10 +20,11 @@ export const SHELL_ASSETS = [
   '/', '/manifest.webmanifest', '/favicon.svg', '/css/app.css',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png',
   '/js/api.js', '/js/auth-state.js', '/js/dom.js', '/js/google-login.js', '/js/highlight.js', '/js/main.js', '/js/markdown.js',
-  '/js/offline.js', '/js/palette.js', '/js/router.js', '/js/sw-policy.js', '/js/tag-filter.js', '/js/template-vars.js',
+  '/js/offline.js', '/js/palette.js', '/js/router.js', '/js/sw-policy.js', '/js/tag-filter.js', '/js/tag-suggest.js', '/js/template-vars.js',
   '/js/tools/asn1.js', '/js/tools/chmod.js', '/js/tools/cidr.js', '/js/tools/cmd-builder.js', '/js/tools/config-fields.js',
   '/js/tools/cron.js', '/js/tools/nginx-proxy.js', '/js/tools/systemd-unit.js', '/js/tools/x509.js',
-  '/js/views/admin.js', '/js/views/entry-item.js', '/js/views/entry.js', '/js/views/home.js', '/js/views/legal.js',
+  '/js/views/admin.js', '/js/views/admin-audit.js', '/js/views/admin-editor.js', '/js/views/admin-entries.js',
+  '/js/views/admin-sessions.js', '/js/views/admin-ui.js', '/js/views/admin-users.js', '/js/views/entry-item.js', '/js/views/entry.js', '/js/views/home.js', '/js/views/legal.js',
   '/js/views/popover-core.js', '/js/views/runbook.js', '/js/views/select-popover.js', '/js/views/tag-popover.js',
   '/js/views/tools.js', '/js/views/tools/chmod.js', '/js/views/tools/cidr.js', '/js/views/tools/commands.js',
   '/js/views/tools/cron.js', '/js/views/tools/nginx.js', '/js/views/tools/systemd.js', '/js/views/tools/ui.js',

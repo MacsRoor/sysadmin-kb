@@ -3,7 +3,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v0.7.0** · прод: https://opornyk.pp.ua
+**v0.8.0** · прод: https://opornyk.pp.ua
 
 ## Можливості
 
@@ -34,8 +34,13 @@ runbook'и для інцидентів. Працює повністю на **Clo
   публічні записи працюють без мережі. Service Worker кешує лише публічні GET з `Cache-Control: public`
   (ніколи — адмінку, авторизацію, `Authorization`/`X-KB-Fresh`, `private`/`no-store`) і очищає копію
   записів після змін в адмінці та виходу з неї.
-- Адмінка (CRUD записів, редактор із превʼю): вхід через **Google OAuth2** або **токен**; для гостей
+- CMS з ролями (RBAC, deny by default): `super_admin`, `editor`, `author`, `contributor`, `viewer`; життєвий цикл
+  записів чернетка → на рев’ю → опубліковано → архів, кошик із відновленням; редактор із превʼю й автодоповненням
+  тегів. Публічно видно лише опубліковане (API, пошук, SEO-сторінки, sitemap, лічильники). Вхід через
+  **Google OAuth2** (OIDC: state + nonce, лише за запрошенням) або аварійним **токеном**; для гостей
   усі адмін-елементи приховані.
+- IAM: запрошення, зміна ролі, блокування й анонімізація користувачів (будь-яка зміна завершує їхні сесії; останнього
+  `super_admin` змінити не можна), «Мої сесії» з завершенням інших пристроїв, незмінний аудит-лог дій CMS.
 - **Чисті URL і SEO:** `/entry/:slug`, `/tools/:tool`, `/privacy`, `/terms`, `/admin` (History API, без
   перезавантаження; старі посилання `/#/…` автоматично ведуть на нові). Сторінка запису віддається Worker'ом
   з власними `<title>`, description, canonical, Open Graph і JSON-LD (`TechArticle` / `HowTo`); неіснуючий
@@ -48,41 +53,54 @@ runbook'и для інцидентів. Працює повністю на **Clo
 | Бекенд | Cloudflare Workers, TypeScript, [Hono](https://hono.dev), zod |
 | База даних | Cloudflare D1 (SQLite) + FTS5 |
 | Фронтенд | Статичні HTML/CSS/ES-модулі без збірки, Workers Static Assets |
-| Авторизація | Bearer-токен або Google OAuth2 (PKCE + state) → HMAC-SHA256 cookie-сесія (Web Crypto) |
+| Авторизація | Google OIDC (PKCE + state + nonce) або Bearer-токен → серверні сесії в D1 (`__Host-` cookie, у БД лише SHA-256 токена; 24 год простою / 7 днів, ротація) + RBAC-матриця (`src/rbac.ts`) |
 | Тести | Vitest + `getPlatformProxy` (справжня локальна D1) |
 
 Ліміти Free: статика й інші сторінки не витрачають квоту Worker'а — він запускається лише для
 `/api/*`, `/entry/*`, `/sitemap.xml`, `/robots.txt` (`run_worker_first`); пагінація `LIMIT n+1` без `COUNT(*)`;
 FTS замість `LIKE '%…%'`; edge-кеш публічних GET, сторінок записів (10 хв), sitemap (1 год) і robots (1 доба) —
-скидається після змін в адмінці; rate limit 120 запитів/хв (публічне) і 30 запитів/хв (адмінка) з однієї IP;
+скидається після змін в адмінці; rate limit 120 запитів/хв (публічне) і 60 запитів/хв (адмінка, IAM, сесії, аудит) з однієї IP;
 `/api/health` не читає D1.
 
 ## Структура
 
 ```
 migrations/0001_initial.sql   схема D1: sections, entries, tags, entry_tags, runbook_steps, entries_fts
+migrations/0002_rbac.sql      users, sessions, audit_logs (append-only тригери); статус, автор, кошик і published_at записів
 seed/content/*.md             стартовий контент (Markdown + frontmatter)
 seed/build.mjs                генератор seed.sql (ідемпотентний; оновлює текст лише невідредагованих в адмінці записів)
 seed.sql                      згенерований сід (не редагувати вручну)
 src/
   index.ts                    Hono-застосунок, маршрути, заголовки безпеки (API і сторінки Worker'а), /api/health
   site.ts                     VERSION (= package.json), канонічний origin, шляхи Worker'а (= run_worker_first)
-  routes/public.ts            GET /api/meta, /api/entries, /api/entries/:slug (+ edge-кеш)
-  routes/admin.ts             POST/PUT/DELETE /api/admin/entries (скидають edge-кеш meta, запису, його сторінки й sitemap)
+  rbac.ts                     єдина RBAC-матриця (5 ролей × дозволи), переходи статусів, can / assertCan, дії над записом
+  routes/public.ts            GET /api/meta, /api/entries, /api/entries/:slug (+ edge-кеш; лише published і не в кошику)
+  routes/admin.ts             CMS /api/admin/entries: список зі статусами, створення, редагування, transition, кошик,
+                              restore, purge, зміна автора (BOLA → 404, BFLA → 403, стан → 409; скидання edge-кешу)
+  routes/users.ts             /api/users: запрошення, роль, блокування, анонімізація, завершення сесій (users.manage)
+  routes/sessions.ts          /api/sessions (мої сесії) і /api/audit (журнал з фільтрами й курсором)
+  routes/auth.ts              /api/auth/google, /callback (OIDC state + nonce, bootstrap / invite-only), /me, /status, /logout
+  routes/json-body.ts         розбір JSON-тіла (415 / 413 / 400) і перевірка id
   routes/pages.ts             GET /entry/:slug: index.html + SEO-теги (екрановані), 404 з noindex
   routes/seo.ts               GET /robots.txt, /sitemap.xml
   edge-cache.ts               edge-кеш: ключі API й сторінок (з версією релізу), скидання після змін, X-KB-Fresh
-  auth/google.ts              /api/auth/google, /callback, /me, /status, /logout
-  auth/session.ts             підпис/перевірка cookie-сесії (HMAC-SHA256)
-  middleware/auth.ts          requireAdmin (токен або сесія + CSRF-перевірка Origin), rate limit
-  db/entries.ts, db/search.ts репозиторій D1 і безпечний FTS5-запит
-  schemas.ts                  zod-схеми запитів
+  auth/google.ts              OAuth-URL, PKCE, обмін коду, перевірка id_token (iss, aud, exp, nonce, email_verified)
+  auth/session.ts             `__Host-` cookie сесії, allowlist bootstrap, читання сесії з D1
+  middleware/auth.ts          requireActor (токен або сесія + CSRF-перевірка Origin), requirePermission, rate limit
+  db/entries.ts, db/search.ts публічний репозиторій D1 (фільтр PUBLIC_WHERE) і безпечний FTS5-запит
+  db/cms-entries.ts           CMS-репозиторій: статуси, кошик, умовні (TOCTOU-безпечні) оновлення разом з аудитом
+  db/users.ts, db/sessions.ts користувачі (захист останнього super_admin у самому UPDATE) і серверні сесії (SHA-256)
+  db/audit.ts                 append-only аудит-лог (без PII), запис у тому ж batch, що й дія
+  schemas.ts                  суворі zod-схеми запитів (невідомі поля → 400)
 public/
   index.html, css/app.css     оболонка і стилі (світла тема + темна за системою/перемикачем)
   js/main.js                  навігація (History API, перехоплення посилань), сайдбар, гарячі клавіші, копіювання
   js/router.js                чисті маршрути, редірект старих `#/…`, правила перехоплення кліків (без DOM)
-  js/auth-state.js            стан авторизації (показ/приховування адмін-елементів)
+  js/auth-state.js            стан авторизації: роль і дозволи (показ/приховування адмін-елементів)
   js/views/*.js               сторінки: home, entry, runbook, tools, admin, legal
+  js/views/admin*.js          адмінка: оболонка з вкладками за дозволами (admin.js), записи зі статусами (admin-entries),
+                              редактор + кнопки переходів (admin-editor), користувачі, аудит, мої сесії, admin-ui
+  js/tag-suggest.js           автодоповнення тегів у редакторі (з /api/meta, без бібліотек, клавіатура)
   js/views/entry-item.js      рядок запису для списку й сітки (бібліотека, «Поруч у розділі»)
   js/views/popover-core.js    спільне ядро поповерів: один відкритий, розміщення в межах екрана, Esc / Ctrl+K
   js/views/select-popover.js  поповер одиночного вибору (розділ, тип, критичність, сортування)
@@ -107,7 +125,7 @@ public/
   js/offline.js               реєстрація SW, індикатор офлайну, очищення API-кешу після мутацій / виходу
   _headers                    CSP (+ worker-src / manifest-src), HSTS, Referrer/Permissions-Policy;
                               CSS/JS з `max-age=0, must-revalidate`, /sw.js з `no-cache`
-tests/                        280+ тестів: чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
+tests/                        372 тести: RBAC-матриця, життєвий цикл записів по ролях, BOLA / BFLA / BOPLA, ізоляція чернеток від публічних API, IAM (Joiner / Mover / Leaver, останній super_admin, анонімізація), сесії й аудит, OIDC (state, nonce, aud), чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 
@@ -121,10 +139,9 @@ wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 | `APP_ACCESS_TOKEN` | Вхід в адмінку токеном (довгий випадковий рядок) |
 | `GOOGLE_CLIENT_ID` | OAuth-клієнт Google (тип Web application) |
 | `GOOGLE_CLIENT_SECRET` | Секрет OAuth-клієнта Google |
-| `SESSION_SECRET` | ≥ 32 випадкових символи для підпису cookie; зміна = вихід усіх сесій |
-| `ALLOWED_ADMIN_EMAIL` | Дозволені Google-адреси через `,` або `;` |
+| `ALLOWED_ADMIN_EMAIL` | Лише bootstrap: Google-адреси (через `,` або `;`), які можуть стати першим `super_admin`, поки активного `super_admin` немає; решта входить тільки за запрошенням |
 
-Google-вхід вмикається, лише коли задані всі чотири Google-змінні. Redirect URI в Google Cloud Console:
+Google-вхід вмикається, коли задані `GOOGLE_CLIENT_ID` і `GOOGLE_CLIENT_SECRET`; `SESSION_SECRET` більше не потрібен (сесії серверні) — старий секрет можна видалити: `npx wrangler secret delete SESSION_SECRET`. Redirect URI в Google Cloud Console:
 `https://opornyk.pp.ua/api/auth/google/callback` (Authorized JavaScript origin: `https://opornyk.pp.ua`) і `http://localhost:8787/api/auth/google/callback`.
 
 Згенерувати випадкове значення: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
@@ -162,15 +179,22 @@ npx wrangler deploy
 curl -s https://opornyk.pp.ua/api/health     # {"ok":true,"version":"<нова версія>"}
 ```
 
+Реліз із новою міграцією (наприклад, `0002_rbac.sql` у v0.8.0): спочатку бекап (нижче), потім
+`npm run db:migrate:remote`, і лише після цього `npx wrangler deploy`. Міграція 0002 лише додає таблиці й колонки:
+наявні записи стають `published` і лишаються публічними, тож старий код v0.7 працює з нею, доки немає чернеток (див. «Відкат нижче v0.8.0»).
+Після деплою перший вхід адреси з `ALLOWED_ADMIN_EMAIL` створює `super_admin` (bootstrap), решту запрошують в адмінці.
+
 ## Операції: бекап D1 і відкат релізу
 
 **Бекап.** Повний `d1 export` не працює з віртуальними таблицями (FTS5), тому вивантажуються лише дані
-звичайних таблиць; схему й пошуковий індекс відтворює міграція. Файли `backups/` не комітяться (`.gitignore`).
+звичайних таблиць; схему й пошуковий індекс відтворює міграція. Таблиця `sessions` навмисно не вивантажується
+(короткоживучі хеші токенів; після відновлення всі просто входять знову). Файли `backups/` не комітяться (`.gitignore`).
 
 ```bash
 mkdir -p backups
 npx wrangler d1 export sysadmin-kb --remote --no-schema \
-  --table sections --table entries --table tags --table entry_tags --table runbook_steps \
+  --table users --table sections --table entries --table tags --table entry_tags --table runbook_steps \
+  --table audit_logs \
   --output backups/sysadmin-kb-$(date +%F).sql
 ```
 
@@ -192,6 +216,11 @@ npx wrangler d1 time-travel restore sysadmin-kb --timestamp=2026-12-26T10:00:00Z
 ```
 
 **Відкат релізу.** Worker і статика версіонуються разом; відкат не змінює дані D1.
+
+> **Відкат нижче v0.8.0.** Код v0.7 не знає про статуси й кошик: після відкату він покаже публічно **всі** записи,
+> зокрема чернетки, записи на рев’ю, в архіві й у кошику. Перед таким відкатом перевірте
+> `SELECT slug, status, deleted_at FROM entries WHERE status <> 'published' OR deleted_at IS NOT NULL` і, якщо є
+> рядки, спершу видаліть або опублікуйте їх (або відкотіть лише до збірки v0.8.x).
 
 ```bash
 npx wrangler deployments list                       # знайти попередню версію

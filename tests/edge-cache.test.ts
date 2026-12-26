@@ -23,7 +23,8 @@ async function get(env: Env, path: string, headers: Record<string, string> = {})
 const write = (env: Env, path: string, method: string, body?: unknown) => app.request(path, {
   method,
   headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
-  body: body === undefined ? undefined : JSON.stringify(body),
+  // New entries start as drafts since v0.8; these suites test the public side, so they publish on create.
+  body: body === undefined ? undefined : JSON.stringify(method === 'POST' && path === '/api/admin/entries' ? { status: 'published', ...(body as object) } : body),
 }, env)
 
 const entry = (slug: string, tags: string[]) => ({
@@ -36,7 +37,7 @@ const tagNames = (meta: { tags: { name: string }[] }) => meta.tags.map((t) => t.
 describe('edge cache stays honest after admin changes', () => {
   let env: Env
   let dispose: () => Promise<void>
-  beforeAll(async () => ({ env, dispose } = await createTestEnv()))
+  beforeAll(async () => ({ env, dispose } = await createTestEnv()), 60_000)
   afterAll(async () => dispose())
   afterEach(() => vi.unstubAllGlobals())
 

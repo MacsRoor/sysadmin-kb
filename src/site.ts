@@ -1,5 +1,5 @@
 /** Release version: must equal package.json (a test enforces it). Reported by /api/health and part of page cache keys. */
-export const VERSION = '0.7.0'
+export const VERSION = '0.8.0'
 
 /** Canonical origin for SEO links (canonical, og:url, sitemap, robots) — the same on every host, incl. local dev. */
 export const SITE_ORIGIN = 'https://opornyk.pp.ua'

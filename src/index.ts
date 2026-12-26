@@ -1,11 +1,13 @@
 import { Hono } from 'hono'
-import { authRoutes } from './auth/google'
+import { authRoutes } from './routes/auth'
 import type { MiddlewareHandler } from 'hono'
-import { API_CSP, HSTS, PAGE_CSP, PERMISSIONS_POLICY, jsonError, NO_STORE } from './http'
-import { rateLimit, requireAdmin } from './middleware/auth'
+import { API_CSP, HSTS, PAGE_CSP, PERMISSIONS_POLICY, PRIVATE_NO_STORE, PRIVATE_PREFIXES, jsonError, NO_STORE } from './http'
+import { rateLimit, requireActor } from './middleware/auth'
 import { adminRoutes } from './routes/admin'
 import { pageRoutes } from './routes/pages'
 import { publicRoutes } from './routes/public'
+import { auditRoutes, sessionRoutes } from './routes/sessions'
+import { userRoutes } from './routes/users'
 import { seoRoutes } from './routes/seo'
 import { VERSION, WORKER_PAGES } from './site'
 import type { AppEnv } from './types'
@@ -40,14 +42,28 @@ app.use('/api/*', async (c, next) => {
   if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', NO_STORE)
 })
 
-app.use('/api/admin/*', rateLimit((env) => env.ADMIN_RATE_LIMIT), requireAdmin)
-app.use('/api/auth/*', rateLimit((env) => env.ADMIN_RATE_LIMIT))
+/** Everything behind a login: `private, no-store` (overrides any handler value) — never in a shared or browser cache. */
+const privateNoStore: MiddlewareHandler<AppEnv> = async (c, next) => {
+  await next()
+  c.header('Cache-Control', PRIVATE_NO_STORE)
+}
+for (const prefix of PRIVATE_PREFIXES) app.use(prefix, privateNoStore).use(`${prefix}/*`, privateNoStore)
+
+const adminLimit = rateLimit((env) => env.ADMIN_RATE_LIMIT)
+// Auth (who are you) for every IAM/CMS area; WHAT you may do is checked per route (requirePermission / canOnEntry).
+for (const prefix of ['/api/admin', '/api/users', '/api/sessions', '/api/audit']) {
+  app.use(prefix, adminLimit, requireActor).use(`${prefix}/*`, adminLimit, requireActor)
+}
+app.use('/api/auth/*', adminLimit)
 app.use('/api/*', rateLimit((env) => env.PUBLIC_RATE_LIMIT))
 
 // Uptime checks: constant answer, never touches D1, never cached, no internals beyond the release version.
 app.get('/api/health', (c) => c.json({ ok: true, version: VERSION }, 200, { 'Cache-Control': NO_STORE }))
 app.route('/api/auth', authRoutes)
 app.route('/api/admin', adminRoutes)
+app.route('/api/users', userRoutes)
+app.route('/api/sessions', sessionRoutes)
+app.route('/api/audit', auditRoutes)
 app.route('/api', publicRoutes)
 app.route('/entry', pageRoutes)
 app.route('/', seoRoutes)

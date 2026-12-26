@@ -5,7 +5,7 @@ import {
   apiCaches, cacheNames, canHeal, classifyRequest, isCacheableResponse, keysToTrim, messageAction, missingAssets, staleCaches,
 } from '/js/sw-policy.js'
 
-const VERSION = '0.7.0'
+const VERSION = '0.8.0'
 const CACHES = cacheNames(VERSION)
 let apiGeneration = 0 // bumped on every clear: a response that started before a clear is never stored after it
 

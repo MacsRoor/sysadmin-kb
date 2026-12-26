@@ -79,15 +79,34 @@ function query(params) {
   return text ? `?${text}` : ''
 }
 
+const enc = encodeURIComponent
+
 export const api = {
   meta: (opts = {}) => request('/api/meta', opts).then((r) => r.data),
   list: (params, opts = {}) => request(`/api/entries${query(params)}`, opts),
-  entry: (slug, opts = {}) => request(`/api/entries/${encodeURIComponent(slug)}`, opts).then((r) => r.data),
+  entry: (slug, opts = {}) => request(`/api/entries/${enc(slug)}`, opts).then((r) => r.data),
   checkSession: () => request('/api/admin/session', { admin: true }),
   me: () => request('/api/auth/me', { fresh: true }).then((r) => r.data),
   authStatus: () => request('/api/auth/status', { fresh: true }).then((r) => r.data),
   logout: () => request('/api/auth/logout', { method: 'POST', fresh: true }),
+  // CMS entries (drafts are only ever served here, never by the public routes above)
+  cmsList: (params) => request(`/api/admin/entries${query(params)}`, { admin: true }),
+  cmsEntry: (slug) => request(`/api/admin/entries/${enc(slug)}`, { admin: true }).then((r) => r.data),
   create: (entry) => mutate('/api/admin/entries', 'POST', entry).then((r) => r.data),
-  update: (slug, entry) => mutate(`/api/admin/entries/${encodeURIComponent(slug)}`, 'PUT', entry).then((r) => r.data),
-  remove: (slug) => mutate(`/api/admin/entries/${encodeURIComponent(slug)}`, 'DELETE'),
+  update: (slug, entry) => mutate(`/api/admin/entries/${enc(slug)}`, 'PUT', entry).then((r) => r.data),
+  transition: (slug, to) => mutate(`/api/admin/entries/${enc(slug)}/transition`, 'POST', { to }).then((r) => r.data),
+  trash: (slug) => mutate(`/api/admin/entries/${enc(slug)}`, 'DELETE').then((r) => r.data),
+  restore: (slug) => mutate(`/api/admin/entries/${enc(slug)}/restore`, 'POST').then((r) => r.data),
+  purge: (slug) => mutate(`/api/admin/entries/${enc(slug)}/purge`, 'DELETE').then((r) => r.data),
+  // IAM (super_admin) and own sessions
+  users: () => request('/api/users', { admin: true }).then((r) => r.data.items),
+  invite: (body) => request('/api/users', { method: 'POST', body, admin: true }).then((r) => r.data),
+  setRole: (id, role) => request(`/api/users/${id}/role`, { method: 'PUT', body: { role }, admin: true }).then((r) => r.data),
+  setStatus: (id, status) => request(`/api/users/${id}/status`, { method: 'PUT', body: { status }, admin: true }).then((r) => r.data),
+  anonymize: (id) => request(`/api/users/${id}/anonymize`, { method: 'POST', admin: true }).then((r) => r.data),
+  revokeUserSessions: (id) => request(`/api/users/${id}/sessions`, { method: 'DELETE', admin: true }).then((r) => r.data),
+  audit: (params) => request(`/api/audit${query(params)}`, { admin: true }),
+  sessions: () => request('/api/sessions', { admin: true }).then((r) => r.data),
+  endSession: (id) => request(`/api/sessions/${id}`, { method: 'DELETE', admin: true }).then((r) => r.data),
+  endOtherSessions: () => request('/api/sessions', { method: 'DELETE', admin: true }).then((r) => r.data),
 }

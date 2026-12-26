@@ -5,7 +5,7 @@ import { toFtsQuery } from './search'
 export class ConflictError extends Error {}
 export class UnknownSectionError extends Error {}
 
-interface SummaryRow {
+export interface SummaryRow {
   slug: string
   section_id: string
   kind: Kind
@@ -21,7 +21,7 @@ interface DetailRow extends SummaryRow {
   created_at: string
 }
 
-const SUMMARY_COLUMNS = `e.slug, e.section_id, e.kind, e.severity, e.title, e.summary, e.updated_at,
+export const SUMMARY_COLUMNS = `e.slug, e.section_id, e.kind, e.severity, e.title, e.summary, e.updated_at,
   (SELECT group_concat(t.name, ',') FROM entry_tags et JOIN tags t ON t.id = et.tag_id WHERE et.entry_id = e.id) AS tags`
 
 const SEVERITY_RANK = `CASE e.severity WHEN 'critical' THEN 5 WHEN 'high' THEN 4 WHEN 'medium' THEN 3 WHEN 'low' THEN 2 ELSE 1 END`
@@ -32,10 +32,17 @@ const ORDER_BY: Record<ListQuery['sort'], string> = {
   title: 'e.title COLLATE NOCASE ASC, e.id ASC',
 }
 
-const PRUNE_ORPHAN_TAGS = 'DELETE FROM tags WHERE NOT EXISTS (SELECT 1 FROM entry_tags et WHERE et.tag_id = tags.id)'
-const NOW = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
+export const PRUNE_ORPHAN_TAGS = 'DELETE FROM tags WHERE NOT EXISTS (SELECT 1 FROM entry_tags et WHERE et.tag_id = tags.id)'
+export const NOW = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
 
-function toSummary(row: SummaryRow): EntrySummary {
+/**
+ * THE public visibility rule. Every public read (lists, search, entry, meta counters, tags, sitemap, SEO pages)
+ * includes it literally, so drafts, reviews, archived and trashed entries never leave the CMS — and SQLite can use
+ * the partial idx_entries_public_* indexes.
+ */
+export const PUBLIC_WHERE = "e.status = 'published' AND e.deleted_at IS NULL"
+
+export function toSummary(row: SummaryRow): EntrySummary {
   return {
     slug: row.slug,
     section: row.section_id,
@@ -50,7 +57,7 @@ function toSummary(row: SummaryRow): EntrySummary {
 
 /** Paginates with LIMIT n+1 instead of COUNT(*): no extra full scan just to know "is there more". */
 export async function listEntries(db: D1Database, query: ListQuery): Promise<{ items: EntrySummary[]; hasMore: boolean }> {
-  const where: string[] = []
+  const where: string[] = [PUBLIC_WHERE]
   const params: unknown[] = []
   let from = 'entries e'
   let orderBy = ORDER_BY[query.sort]
@@ -74,15 +81,15 @@ export async function listEntries(db: D1Database, query: ListQuery): Promise<{ i
     params.push(...query.tag, query.tag.length)
   }
 
-  const sql = `SELECT ${SUMMARY_COLUMNS} FROM ${from} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
+  const sql = `SELECT ${SUMMARY_COLUMNS} FROM ${from} WHERE ${where.join(' AND ')} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
   const { results } = await db.prepare(sql).bind(...params, query.limit + 1, (query.page - 1) * query.limit).all<SummaryRow>()
   return { items: results.slice(0, query.limit).map(toSummary), hasMore: results.length > query.limit }
 }
 
 export async function getEntry(db: D1Database, slug: string): Promise<EntryDetail | null> {
   const [entryResult, stepsResult] = await db.batch([
-    db.prepare(`SELECT ${SUMMARY_COLUMNS}, e.body, e.created_at FROM entries e WHERE e.slug = ?`).bind(slug),
-    db.prepare('SELECT s.position, s.title, s.details, s.command FROM runbook_steps s JOIN entries e ON e.id = s.entry_id WHERE e.slug = ? ORDER BY s.position').bind(slug),
+    db.prepare(`SELECT ${SUMMARY_COLUMNS}, e.body, e.created_at FROM entries e WHERE e.slug = ? AND ${PUBLIC_WHERE}`).bind(slug),
+    db.prepare(`SELECT s.position, s.title, s.details, s.command FROM runbook_steps s JOIN entries e ON e.id = s.entry_id WHERE e.slug = ? AND ${PUBLIC_WHERE} ORDER BY s.position`).bind(slug),
   ])
   const row = (entryResult.results as DetailRow[])[0]
   if (!row) return null
@@ -92,13 +99,10 @@ export async function getEntry(db: D1Database, slug: string): Promise<EntryDetai
 /** Sitemaps hold at most 50 000 URLs; stay well below it. */
 export const SITEMAP_LIMIT = 45_000
 
-/**
- * Every public entry for /sitemap.xml, newest first (idx_entries_updated). All entries are public today;
- * once private drafts exist (Phase 5) they must be filtered out right here.
- */
+/** Every public entry for /sitemap.xml, newest first (partial index idx_entries_public_updated). */
 export async function listSitemapEntries(db: D1Database): Promise<{ slug: string; updatedAt: string }[]> {
   const { results } = await db
-    .prepare('SELECT slug, updated_at FROM entries ORDER BY updated_at DESC LIMIT ?')
+    .prepare(`SELECT e.slug, e.updated_at FROM entries e WHERE ${PUBLIC_WHERE} ORDER BY e.updated_at DESC LIMIT ?`)
     .bind(SITEMAP_LIMIT)
     .all<{ slug: string; updated_at: string }>()
   return results.map((row) => ({ slug: row.slug, updatedAt: row.updated_at }))
@@ -106,9 +110,9 @@ export async function listSitemapEntries(db: D1Database): Promise<{ slug: string
 
 export async function getMeta(db: D1Database) {
   const [sections, tags, totals] = await db.batch([
-    db.prepare('SELECT s.id, s.title, s.description, s.icon, (SELECT COUNT(*) FROM entries e WHERE e.section_id = s.id) AS count FROM sections s ORDER BY s.sort_order, s.id'),
-    db.prepare('SELECT t.name, COUNT(*) AS count FROM tags t JOIN entry_tags et ON et.tag_id = t.id GROUP BY t.id ORDER BY count DESC, t.name LIMIT 80'),
-    db.prepare('SELECT kind, COUNT(*) AS count FROM entries GROUP BY kind'),
+    db.prepare(`SELECT s.id, s.title, s.description, s.icon, (SELECT COUNT(*) FROM entries e WHERE e.section_id = s.id AND ${PUBLIC_WHERE}) AS count FROM sections s ORDER BY s.sort_order, s.id`),
+    db.prepare(`SELECT t.name, COUNT(*) AS count FROM tags t JOIN entry_tags et ON et.tag_id = t.id JOIN entries e ON e.id = et.entry_id WHERE ${PUBLIC_WHERE} GROUP BY t.id ORDER BY count DESC, t.name LIMIT 80`),
+    db.prepare(`SELECT e.kind, COUNT(*) AS count FROM entries e WHERE ${PUBLIC_WHERE} GROUP BY e.kind`),
   ])
   const byKind = Object.fromEntries((totals.results as { kind: Kind; count: number }[]).map((r) => [r.kind, r.count]))
   return {
@@ -118,7 +122,7 @@ export async function getMeta(db: D1Database) {
   }
 }
 
-function childStatements(db: D1Database, input: EntryInput): D1PreparedStatement[] {
+export function childStatements(db: D1Database, input: EntryInput): D1PreparedStatement[] {
   const tags = input.tags.flatMap((tag) => [
     db.prepare('INSERT OR IGNORE INTO tags (name) VALUES (?)').bind(tag),
     db.prepare('INSERT INTO entry_tags (entry_id, tag_id) SELECT e.id, t.id FROM entries e, tags t WHERE e.slug = ? AND t.name = ?').bind(input.slug, tag),
@@ -129,12 +133,12 @@ function childStatements(db: D1Database, input: EntryInput): D1PreparedStatement
   return [...tags, ...steps]
 }
 
-async function assertSection(db: D1Database, section: string): Promise<void> {
+export async function assertSection(db: D1Database, section: string): Promise<void> {
   const found = await db.prepare('SELECT 1 AS ok FROM sections WHERE id = ?').bind(section).first()
   if (!found) throw new UnknownSectionError(section)
 }
 
-async function runWrite(work: () => Promise<unknown>): Promise<void> {
+export async function runWrite(work: () => Promise<unknown>): Promise<void> {
   try {
     await work()
   } catch (error) {
@@ -143,41 +147,3 @@ async function runWrite(work: () => Promise<unknown>): Promise<void> {
   }
 }
 
-/** All statements of a write run in one D1 batch = one transaction. */
-export async function createEntry(db: D1Database, input: EntryInput): Promise<void> {
-  await assertSection(db, input.section)
-  await runWrite(() => db.batch([
-    db.prepare('INSERT INTO entries (slug, section_id, kind, severity, title, summary, body) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(input.slug, input.section, input.kind, input.severity, input.title, input.summary, input.body),
-    ...childStatements(db, input),
-  ]))
-}
-
-export async function updateEntry(db: D1Database, currentSlug: string, input: EntryInput): Promise<boolean> {
-  const existing = await db.prepare('SELECT id FROM entries WHERE slug = ?').bind(currentSlug).first<{ id: number }>()
-  if (!existing) return false
-  await assertSection(db, input.section)
-  let updated = true
-  await runWrite(async () => {
-    const results = await db.batch([
-    db.prepare(`UPDATE entries SET slug = ?, section_id = ?, kind = ?, severity = ?, title = ?, summary = ?, body = ?, updated_at = ${NOW} WHERE id = ?`)
-      .bind(input.slug, input.section, input.kind, input.severity, input.title, input.summary, input.body, existing.id),
-    db.prepare('DELETE FROM entry_tags WHERE entry_id = ?').bind(existing.id),
-    db.prepare('DELETE FROM runbook_steps WHERE entry_id = ?').bind(existing.id),
-    ...childStatements(db, input),
-    db.prepare(PRUNE_ORPHAN_TAGS),
-    ])
-    updated = (results[0]?.meta.changes ?? 0) > 0   // entry deleted concurrently -> 404
-  })
-  return updated
-}
-
-export async function deleteEntry(db: D1Database, slug: string): Promise<boolean> {
-  const results = await db.batch([
-    db.prepare('DELETE FROM entry_tags WHERE entry_id = (SELECT id FROM entries WHERE slug = ?)').bind(slug),
-    db.prepare('DELETE FROM runbook_steps WHERE entry_id = (SELECT id FROM entries WHERE slug = ?)').bind(slug),
-    db.prepare('DELETE FROM entries WHERE slug = ?').bind(slug),
-    db.prepare(PRUNE_ORPHAN_TAGS),
-  ])
-  return (results[2]?.meta.changes ?? 0) > 0
-}

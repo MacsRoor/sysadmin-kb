@@ -3,6 +3,7 @@ import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 // @ts-expect-error plain JS module without types
 import { CLEAR_API_MESSAGE, HEAL_COOLDOWN_MS, MAX_API_ENTRIES, canHeal, SHELL_ASSETS, apiCaches, cacheNames, classifyRequest, isCacheableResponse, keysToTrim, messageAction, missingAssets, staleCaches } from '../public/js/sw-policy.js'
+import { PRIVATE_PREFIXES } from '../src/http'
 
 const ORIGIN = 'https://opornyk.pp.ua'
 const PUBLIC_DIR = new URL('../public/', import.meta.url)
@@ -23,6 +24,13 @@ describe('service worker: what may be cached', () => {
       '/api/auth/google/callback?code=x', '/api/health', '/api/entries/a/b', '/api/entries/Bad_Slug', '/api/entries/..%2Fadmin', '/api', '/api/']) {
       expect(get(path), path).toBe('bypass')
     }
+  })
+
+  it('every private API area of the Worker (CMS, users, sessions, audit, auth) is bypassed, sub-paths and queries too', () => {
+    for (const prefix of PRIVATE_PREFIXES) {
+      for (const path of [prefix, `${prefix}/`, `${prefix}/1`, `${prefix}/1/role?x=1`, `${prefix}?limit=5`]) expect(get(path), path).toBe('bypass')
+    }
+    for (const path of ['/api/users', '/api/users/3/role', '/api/sessions', '/api/sessions/7', '/api/audit?action=user.role']) expect(get(path), path).toBe('bypass')
   })
 
   it('requests with Authorization or X-KB-Fresh are never touched (Headers object or plain object, any case)', () => {
@@ -204,7 +212,7 @@ describe('page side: offline.js and api.js', () => {
     await expect(clearApiCache()).resolves.toBeUndefined()
   })
 
-  it.each([['POST', 'create'], ['PUT', 'update'], ['DELETE', 'remove']])('a successful admin %s clears the offline API cache', async (_method, call) => {
+  it.each([['POST', 'create'], ['PUT', 'update'], ['DELETE', 'trash'], ['POST', 'transition']])('a successful admin %s clears the offline API cache', async (_method, call) => {
     const { deleted, posted } = stubBrowser()
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, data: {} }), { status: 200 })))
     // @ts-expect-error plain JS module without types
@@ -220,7 +228,7 @@ describe('page side: offline.js and api.js', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: false, error: 'Forbidden' }), { status: 403 })))
     // @ts-expect-error plain JS module without types
     const { api } = await import('../public/js/api.js')
-    await expect(api.remove('x')).rejects.toMatchObject({ status: 403 })
+    await expect(api.trash('x')).rejects.toMatchObject({ status: 403 })
     expect(posted).toEqual([])
     expect(deleted).toEqual([])
   })

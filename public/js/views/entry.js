@@ -49,7 +49,7 @@ export async function renderEntry(main, slug, query, ctx) {
       <div class="prose">${renderMarkdown(entry.body)}</div>
       ${isRunbook ? '<div id="runbook-host"></div>' : ''}
     </div>
-    <a class="edit-link" href="/admin/edit/${esc(entry.slug)}" data-admin-only>Редагувати в адмінці</a>
+    <a class="edit-link" href="/admin/edit/${esc(entry.slug)}" data-edit-any-only>Редагувати в адмінці</a>
     <div id="related"></div>
   </article>`
 

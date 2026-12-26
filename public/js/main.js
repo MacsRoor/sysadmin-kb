@@ -19,11 +19,13 @@ let metaPromise = null
 /** The part of the URL a page depends on (the hash is only in-page anchors like #main). */
 const currentUrl = () => `${location.pathname}${location.search}`
 
-/** In-app navigation: a new history entry (or a replaced one) and a re-render; same URL → nothing to do. */
-function navigate(url, { replace = false } = {}) {
+/** In-app navigation: a new history entry (or a replaced one) and a re-render; same URL → nothing to do,
+ *  unless `force` (re-render the current page, e.g. after a status change in the CMS). */
+function navigate(url, { replace = false, force = false } = {}) {
   const target = new URL(url, location.origin)
   const next = `${target.pathname}${target.search}`
-  if (next === currentUrl() && !replace) return
+  if (next === currentUrl() && !replace && !force) return
+  if (force) renderedUrl = null
   history[replace ? 'replaceState' : 'pushState'](null, '', next)
   onLocationChange()
 }
@@ -42,7 +44,7 @@ const VIEWS = {
   entry: (p, q) => renderEntry(main, p[0], q, ctx),
   tools: (p) => renderTools(main, p[0] ?? 'chmod'),
   legal: (p) => renderLegal(main, p[0]),
-  admin: (p, q) => renderAdmin(main, { mode: p[0] ?? 'list', slug: p[1], query: q }, ctx),
+  admin: (p, q) => renderAdmin(main, { mode: p[0] ?? p[1] ?? 'list', slug: p[2], query: q }, ctx),
 }
 
 function parseLocation() {

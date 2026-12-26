@@ -45,7 +45,7 @@ describe('client: fresh reads after an admin change', () => {
     const { calls } = installStubs()
     const { api, adminToken, FRESH_WINDOW_MS } = await freshApi()
     adminToken.set('tok-123')
-    for (const mutate of [() => api.create({}), () => api.update('a', {}), () => api.remove('a')]) {
+    for (const mutate of [() => api.create({}), () => api.update('a', {}), () => api.trash('a'), () => api.transition('a', 'published')]) {
       vi.setSystemTime(new Date('2026-12-23T10:00:00Z'))
       calls.length = 0
       await mutate()

@@ -8,6 +8,12 @@ export const NO_STORE = 'no-store'
 export const API_CSP = "default-src 'none'; frame-ancestors 'none'"
 /** HTTPS only: over plain http (local `wrangler dev`) browsers ignore it anyway, and it must not stick to localhost. */
 export const HSTS = 'max-age=31536000; includeSubDomains'
+/**
+ * HTML the Worker renders itself (/entry/:slug, sitemap, robots) skips public/_headers, so it carries the same
+ * policy explicitly. Must stay identical to the `/*` CSP in public/_headers (a test compares them).
+ */
+export const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=()'
 
 export function ok<T>(c: Context, data: T, meta?: Record<string, unknown>, status: ContentfulStatusCode = 200) {
   return c.json({ success: true, data, ...(meta ? { meta } : {}) }, status)

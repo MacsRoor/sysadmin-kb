@@ -101,7 +101,7 @@ describe('GET /api/auth/google/callback', () => {
     const { location, stateCookie } = await startLogin()
     const res = await callback(`code=the-code&state=${location.searchParams.get('state')}`, stateCookie)
     expect(res.status).toBe(302)
-    expect(res.headers.get('location')).toBe('/#/admin')
+    expect(res.headers.get('location')).toBe('/admin')
     const raw = cookiesOf(res).find((c) => c.startsWith(`${SESSION_COOKIE}=`))!
     expect(raw).toMatch(/HttpOnly/i)
     expect(raw).toMatch(/Secure/i)
@@ -124,14 +124,14 @@ describe('GET /api/auth/google/callback', () => {
     mockGoogle({ email: 'admin@example.com', email_verified: true })
     const { location, stateCookie } = await startLogin()
     const res = await callback(query.replace('STATE', location.searchParams.get('state')!), stateCookie)
-    expect(res.headers.get('location')).toBe(`/#/admin?auth_error=${code}`)
+    expect(res.headers.get('location')).toBe(`/admin?auth_error=${code}`)
     expect(cookieValue(res, SESSION_COOKIE)).toBeUndefined()
   })
 
   it('rejects a callback without the state cookie (CSRF / login fixation)', async () => {
     const { location } = await startLogin()
     const res = await app.request(`/api/auth/google/callback?code=c&state=${location.searchParams.get('state')}`, {}, env)
-    expect(res.headers.get('location')).toBe('/#/admin?auth_error=state')
+    expect(res.headers.get('location')).toBe('/admin?auth_error=state')
   })
 
   it.each([
@@ -143,7 +143,7 @@ describe('GET /api/auth/google/callback', () => {
     mockGoogle(info)
     const { location, stateCookie } = await startLogin()
     const res = await callback(`code=c&state=${location.searchParams.get('state')}`, stateCookie)
-    expect(res.headers.get('location')).toBe(`/#/admin?auth_error=${code}`)
+    expect(res.headers.get('location')).toBe(`/admin?auth_error=${code}`)
     expect(cookieValue(res, SESSION_COOKIE)).toBeUndefined()
   })
 
@@ -152,7 +152,7 @@ describe('GET /api/auth/google/callback', () => {
     mockGoogle({ email: 'admin@example.com', email_verified: true }, 400)
     const { location, stateCookie } = await startLogin()
     const res = await callback(`code=c&state=${location.searchParams.get('state')}`, stateCookie)
-    expect(res.headers.get('location')).toBe('/#/admin?auth_error=google')
+    expect(res.headers.get('location')).toBe('/admin?auth_error=google')
   })
 })
 

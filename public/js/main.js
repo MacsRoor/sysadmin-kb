@@ -1,4 +1,4 @@
-// App shell: hash router, sidebar, theme, global shortcuts and copy buttons.
+// App shell: clean-URL router (History API), sidebar, theme, global shortcuts and copy buttons.
 import { api } from './api.js'
 import { checkAuth } from './auth-state.js'
 import { installGoogleButtonReset } from './google-login.js'
@@ -7,45 +7,92 @@ import { initPalette, openPalette } from './palette.js'
 import { renderAdmin } from './views/admin.js'
 import { renderEntry } from './views/entry.js'
 import { renderHome } from './views/home.js'
-import { cleanLegalUrl, renderLegal } from './views/legal.js'
+import { renderLegal } from './views/legal.js'
 import { TOOL_TABS, renderTools } from './views/tools.js'
 import { initOffline, isOfflineError, offlineNoticeHtml } from './offline.js'
+import { legacyHashUrl, matchRoute, normalizePath, shouldIntercept } from './router.js'
 
 const main = $('#main')
 let cleanup = null
 let metaPromise = null
+
+/** The part of the URL a page depends on (the hash is only in-page anchors like #main). */
+const currentUrl = () => `${location.pathname}${location.search}`
+
+/** In-app navigation: a new history entry (or a replaced one) and a re-render; same URL → nothing to do. */
+function navigate(url, { replace = false } = {}) {
+  const target = new URL(url, location.origin)
+  const next = `${target.pathname}${target.search}`
+  if (next === currentUrl() && !replace) return
+  history[replace ? 'replaceState' : 'pushState'](null, '', next)
+  onLocationChange()
+}
 
 export const ctx = {
   meta(fresh = false) {
     if (!metaPromise || fresh) metaPromise = api.meta({ fresh }).catch((error) => { metaPromise = null; throw error })
     return metaPromise
   },
-  navigate(hash) { location.hash = hash },
+  navigate,
   async refreshSidebar() { await renderSidebar(true) },
 }
 
-const ROUTES = [
-  [/^\/$/, (m, q) => renderHome(main, q, ctx)],
-  [/^\/e\/([a-z0-9-]+)$/, (m, q) => renderEntry(main, m[1], q, ctx)],
-  [/^\/tools(?:\/(chmod|cidr|cron|systemd|nginx|commands|x509))?$/, (m) => renderTools(main, m[1] ?? 'chmod')],
-  [/^\/(privacy|terms)$/, (m) => renderLegal(main, m[1])],
-  [/^\/admin(?:\/(new|edit)(?:\/([a-z0-9-]+))?)?$/, (m, q) => renderAdmin(main, { mode: m[1] ?? 'list', slug: m[2], query: q }, ctx)],
-]
+const VIEWS = {
+  home: (p, q) => renderHome(main, q, ctx),
+  entry: (p, q) => renderEntry(main, p[0], q, ctx),
+  tools: (p) => renderTools(main, p[0] ?? 'chmod'),
+  legal: (p) => renderLegal(main, p[0]),
+  admin: (p, q) => renderAdmin(main, { mode: p[0] ?? 'list', slug: p[1], query: q }, ctx),
+}
 
-function parseHash() {
-  const raw = location.hash.replace(/^#/, '') || '/'
-  const [path, search = ''] = raw.split('?')
-  return { path: path || '/', query: new URLSearchParams(search) }
+function parseLocation() {
+  return { path: normalizePath(location.pathname), query: new URLSearchParams(location.search) }
 }
 
 function markNav(path, query) {
   const section = path === '/' && query.get('kind') === 'runbook' ? 'runbooks' : path.startsWith('/tools') ? 'tools' : path.startsWith('/admin') ? 'admin' : path === '/' ? 'home' : ''
   $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === section))
-  $$('.side-list a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === location.hash))
+  $$('.side-list a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === currentUrl()))
 }
 
 let routeController = null
 let lastPath = null
+let renderedUrl = null
+
+/**
+ * Old `#/…` links become clean URLs in place (no reload, no extra history entry); `/tools/` loses its slash.
+ * Returns true when the URL was rewritten.
+ */
+function upgradeUrl() {
+  const legacy = legacyHashUrl(location.hash)
+  const clean = legacy ?? `${normalizePath(location.pathname)}${location.search}${location.hash}`
+  if (clean === `${location.pathname}${location.search}${location.hash}`) return false
+  history.replaceState(null, '', clean)
+  return true
+}
+
+/** popstate / hashchange / navigate: re-render only when the page URL really changed (#main is just a scroll). */
+function onLocationChange() {
+  upgradeUrl()
+  if (currentUrl() === renderedUrl) return
+  // SEO tags the Worker put into <head> (canonical, Open Graph, JSON-LD, noindex) describe only the page it served.
+  $$('link[rel="canonical"], meta[property^="og:"], meta[name="robots"], script[type="application/ld+json"]').forEach((el) => el.remove())
+  route()
+  main.focus({ preventScroll: true })
+}
+
+function initLinks() {
+  document.addEventListener('click', (event) => {
+    const anchor = event.target.closest?.('a[href]')
+    if (!shouldIntercept(event, anchor, location.origin)) return
+    event.preventDefault()
+    closeMenu()
+    const url = new URL(anchor.getAttribute('href'), location.origin)
+    navigate(`${url.pathname}${url.search}`)
+  })
+  window.addEventListener('popstate', onLocationChange)
+  window.addEventListener('hashchange', onLocationChange) // a pasted old #/… link while the app is open
+}
 
 function closeMenu() {
   $('#main-nav').classList.remove('open')
@@ -71,18 +118,19 @@ async function route() {
   routeController = new AbortController()
   const { signal } = routeController
   ctx.signal = signal
-  const { path, query } = parseHash()
+  const { path, query } = parseLocation()
+  renderedUrl = currentUrl()
   closeMenu()
   if (path !== lastPath) window.scrollTo(0, 0) // new page starts at the top; filter tweaks keep position
   lastPath = path
   markNav(path, query)
-  const found = ROUTES.map(([re, view]) => [path.match(re), view]).find(([m]) => m)
+  const found = matchRoute(path)
   if (!found) {
-    main.innerHTML = '<div class="empty"><b>404</b>Такої сторінки немає. <a href="#/">На головну</a></div>'
+    main.innerHTML = '<div class="empty"><b>404</b>Такої сторінки немає. <a href="/">На головну</a></div>'
     return
   }
   try {
-    const result = await found[1](found[0], query)
+    const result = await VIEWS[found.name](found.params, query)
     if (signal.aborted) { if (typeof result === 'function') result(); return }
     cleanup = result
   } catch (error) {
@@ -107,21 +155,21 @@ async function renderSidebar(fresh = false) {
     ])
     side.innerHTML = `
       <ul class="side-list">
-        <li><a href="#/">Усі записи<span class="side-count">${meta.sections.reduce((n, s) => n + s.count, 0)}</span></a></li>
+        <li><a href="/">Усі записи<span class="side-count">${meta.sections.reduce((n, s) => n + s.count, 0)}</span></a></li>
       </ul>
       <div class="side-title">Розділи</div>
       <ul class="side-list">
-        ${meta.sections.map((s) => `<li><a href="#/?section=${esc(s.id)}">${esc(s.title)}<span class="side-count">${s.count}</span></a></li>`).join('')}
+        ${meta.sections.map((s) => `<li><a href="/?section=${esc(s.id)}">${esc(s.title)}<span class="side-count">${s.count}</span></a></li>`).join('')}
       </ul>
       <div class="side-title">Runbooks</div>
       <ul class="side-list">
-        ${incidents.data.map((e) => `<li><a class="side-incident" href="#/e/${esc(e.slug)}" title="${esc(e.title)}"><span class="sev-dot sev-${esc(e.severity)}" aria-hidden="true"></span><span class="side-text">${esc(e.title)}</span></a></li>`).join('')}
+        ${incidents.data.map((e) => `<li><a class="side-incident" href="/entry/${esc(e.slug)}" title="${esc(e.title)}"><span class="sev-dot sev-${esc(e.severity)}" aria-hidden="true"></span><span class="side-text">${esc(e.title)}</span></a></li>`).join('')}
       </ul>
       <div class="side-title">Інструменти</div>
       <ul class="side-list">
-        ${TOOL_TABS.map(([id, label]) => `<li><a href="#/tools/${id}">${esc(label)}</a></li>`).join('')}
+        ${TOOL_TABS.map(([id, label]) => `<li><a href="/tools/${id}">${esc(label)}</a></li>`).join('')}
       </ul>`
-    markNav(parseHash().path, parseHash().query)
+    markNav(parseLocation().path, parseLocation().query)
   } catch {
     side.innerHTML = '<p class="muted">Не вдалося завантажити розділи.</p>'
   }
@@ -172,8 +220,8 @@ function initShortcuts() {
     if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target) || document.querySelector('dialog[open]')) return
     if (pendingG) {
       pendingG = false
-      const target = { h: '#/', r: '#/?kind=runbook&sort=severity', t: '#/tools', a: '#/admin' }[event.key]
-      if (target) { event.preventDefault(); location.hash = target }
+      const target = { h: '/', r: '/?kind=runbook&sort=severity', t: '/tools', a: '/admin' }[event.key]
+      if (target) { event.preventDefault(); navigate(target) }
       return
     }
     if (event.key === '/') { event.preventDefault(); openPalette() }
@@ -214,10 +262,8 @@ initCopyButtons()
 initPalette(ctx)
 $('#open-palette').addEventListener('click', () => openPalette())
 $('#help-open').addEventListener('click', () => $('#help').showModal())
-window.addEventListener('hashchange', () => { route(); main.focus({ preventScroll: true }) })
-// /privacy, /terms (clean links for the Google consent screen) → /#/privacy, /#/terms before the first route.
-const legalUrl = cleanLegalUrl(location.pathname, location.search, location.hash)
-if (legalUrl) history.replaceState(null, '', legalUrl)
+initLinks()
+upgradeUrl() // /#/e/slug, /#/tools/chmod… (old bookmarks, reports) → /entry/slug, /tools/chmod before the first route
 checkAuth() // silent: reveals admin-only controls only if a valid session/token exists
 renderSidebar()
 route()

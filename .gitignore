@@ -12,3 +12,7 @@ legacy/
 *.log
 .DS_Store
 Thumbs.db
+
+# D1 backups and restore drills (contain site data)
+backups/
+.restore-test/

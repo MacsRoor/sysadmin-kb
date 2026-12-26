@@ -23,7 +23,7 @@ export const TOOL_TABS = [
 export function renderTools(main, active) {
   const tab = TOOL_TABS.find(([id]) => id === active) ?? TOOL_TABS[0]
   main.innerHTML = `<div class="page-head"><h1>Інструменти</h1></div>
-    <div class="tabs" role="tablist">${TOOL_TABS.map(([id, label]) => `<a class="chip" role="tab" href="#/tools/${id}" aria-pressed="${id === tab[0]}" aria-selected="${id === tab[0]}">${esc(label)}</a>`).join('')}</div>
+    <div class="tabs" role="tablist">${TOOL_TABS.map(([id, label]) => `<a class="chip" role="tab" href="/tools/${id}" aria-pressed="${id === tab[0]}" aria-selected="${id === tab[0]}">${esc(label)}</a>`).join('')}</div>
     <div id="tool-host"></div>`
   tab[2]($('#tool-host', main))
   return null

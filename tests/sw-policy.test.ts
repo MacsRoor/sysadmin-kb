@@ -237,7 +237,7 @@ describe('page side: offline.js and api.js', () => {
     expect(shouldShowOffline({ online: true, networkFailed: true })).toBe(true)
     expect(shouldShowOffline({ online: true, networkFailed: false })).toBe(false)
     expect(offlineNoticeHtml('<img src=x onerror=alert(1)>')).not.toContain('<img')
-    expect(offlineNoticeHtml()).toContain('href="#/tools"')
+    expect(offlineNoticeHtml()).toContain('href="/tools"')
     expect(offlineNoticeHtml('x', { wrap: false })).not.toContain('class="empty')
     expect(isOfflineError({ status: 0 })).toBe(true)
     expect(isOfflineError({ status: 404 })).toBe(false)

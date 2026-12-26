@@ -43,11 +43,11 @@ export function sanitizeFilters(state, sectionIds) {
   }
 }
 
-function toHash(state) {
+function toUrl(state) {
   const params = new URLSearchParams()
   for (const key of FILTER_KEYS) if (state[key] && !(key === 'sort' && state[key] === 'recent')) params.set(key, state[key])
   const text = params.toString()
-  return text ? `#/?${text}` : '#/'
+  return text ? `/?${text}` : '/'
 }
 
 const CHEVRON = '<svg class="icon chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>'
@@ -120,9 +120,9 @@ function pageTitle(state, sectionsById) {
 
 function emptyState(state, meta) {
   const what = state.q ? `за запитом «${esc(state.q)}»` : 'за цими фільтрами'
-  const suggestions = meta.tags.slice(0, 6).map((t) => `<a class="chip" href="#/?tag=${encodeURIComponent(t.name)}">#${esc(t.name)}</a>`).join('')
+  const suggestions = meta.tags.slice(0, 6).map((t) => `<a class="chip" href="/?tag=${encodeURIComponent(t.name)}">#${esc(t.name)}</a>`).join('')
   return `<p>Нічого не знайдено ${what}.</p>
-    <p class="muted">Перевірте написання, приберіть частину фільтрів або <a href="#/">скиньте все</a>.</p>
+    <p class="muted">Перевірте написання, приберіть частину фільтрів або <a href="/">скиньте все</a>.</p>
     <div class="suggest">${suggestions}</div>`
 }
 
@@ -137,7 +137,7 @@ export async function renderHome(main, query, ctx) {
   const sectionsById = Object.fromEntries(meta.sections.map((s) => [s.id, s]))
   const state = sanitizeFilters(requested, meta.sections.map((s) => s.id))
   const activeTags = parseTagList(state.tag)
-  if (toHash(state) !== toHash(requested)) history.replaceState(null, '', toHash(state)) // keep the URL honest
+  if (toUrl(state) !== toUrl(requested)) history.replaceState(null, '', toUrl(state)) // keep the URL honest
   const filters = selectFilters(state, meta)
 
   main.innerHTML = `<div class="page-head"><h1>${esc(pageTitle(state, sectionsById))}</h1></div>
@@ -159,7 +159,7 @@ export async function renderHome(main, query, ctx) {
       $('#result-label', main).textContent = ''
       const empty = $('#empty', main)
       empty.hidden = false
-      empty.innerHTML = `<p>Пошук працює від ${MIN_SEARCH_TERM} символів.</p><p class="muted">Уточніть запит «${esc(state.q)}» у пошуку (<kbd>Ctrl</kbd> <kbd>K</kbd>) або <a href="#/">скиньте фільтри</a>.</p>`
+      empty.innerHTML = `<p>Пошук працює від ${MIN_SEARCH_TERM} символів.</p><p class="muted">Уточніть запит «${esc(state.q)}» у пошуку (<kbd>Ctrl</kbd> <kbd>K</kbd>) або <a href="/">скиньте фільтри</a>.</p>`
       return
     }
     more.disabled = true
@@ -186,7 +186,7 @@ export async function renderHome(main, query, ctx) {
 
   const apply = (patch) => {
     filterBarScroll = $('.filterbar', main)?.scrollLeft ?? null
-    ctx.navigate(toHash({ ...state, ...patch }))
+    ctx.navigate(toUrl({ ...state, ...patch }))
   }
   const showError = (error) => {
     $('#entries', main).innerHTML = ''
@@ -271,7 +271,7 @@ export async function renderHome(main, query, ctx) {
     if (removeTag) { applyTags(baseTags().filter((t) => t !== removeTag.dataset.removeTag)); return }
     const clear = event.target.closest('[data-clear]')
     if (clear) { apply({ [clear.dataset.clear]: '' }); return }
-    if (event.target.closest('#reset')) { ctx.navigate('#/'); return }
+    if (event.target.closest('#reset')) { ctx.navigate('/'); return }
     const toggle = event.target.closest('[data-view]')
     if (!toggle) return
     const next = toggle.dataset.view

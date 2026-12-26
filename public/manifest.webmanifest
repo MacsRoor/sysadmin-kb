@@ -18,7 +18,7 @@
     { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Runbooks", "url": "/#/?kind=runbook&sort=severity" },
-    { "name": "Інструменти", "url": "/#/tools" }
+    { "name": "Runbooks", "url": "/?kind=runbook&sort=severity" },
+    { "name": "Інструменти", "url": "/tools" }
   ]
 }

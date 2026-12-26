@@ -4,18 +4,18 @@ import { isAdmin } from './auth-state.js'
 import { $, debounce, esc, hasSearchableTerm, KIND_LABEL, MIN_SEARCH_TERM, SEVERITY_LABEL } from './dom.js'
 
 const COMMANDS = [
-  { title: 'Усі runbook\'и (за критичністю)', hint: 'g r', href: '#/?kind=runbook&sort=severity', keys: 'runbook інцидент incident' },
-  { title: 'Калькулятор chmod', hint: 'інструмент', href: '#/tools/chmod', keys: 'chmod права permissions rwx' },
-  { title: 'Калькулятор підмереж CIDR', hint: 'інструмент', href: '#/tools/cidr', keys: 'cidr subnet підмережа маска ip' },
-  { title: 'Конструктор cron', hint: 'інструмент', href: '#/tools/cron', keys: 'cron crontab розклад таймер' },
-  { title: 'Генератор systemd-юніта', hint: 'інструмент', href: '#/tools/systemd', keys: 'systemd unit service юніт сервіс daemon hardening' },
-  { title: 'Генератор nginx reverse proxy', hint: 'інструмент', href: '#/tools/nginx', keys: 'nginx proxy проксі reverse server_name https hsts websocket' },
-  { title: 'Конструктор tar / rsync / find', hint: 'інструмент', href: '#/tools/commands', keys: 'tar rsync find архів бекап backup синхронізація пошук команда' },
-  { title: 'Декодер TLS-сертифіката (PEM)', hint: 'інструмент', href: '#/tools/x509', keys: 'tls ssl x509 pem сертифікат certificate openssl san fingerprint' },
-  { title: 'Адмінка: новий запис', hint: 'g a', href: '#/admin/new', keys: 'admin адмін новий створити', adminOnly: true },
-  { title: 'Головна', hint: 'g h', href: '#/', keys: 'home головна база' },
-  { title: 'Політика конфіденційності', hint: 'сторінка', href: '#/privacy', keys: 'privacy конфіденційність приватність cookie дані' },
-  { title: 'Умови використання', hint: 'сторінка', href: '#/terms', keys: 'terms умови відповідальність ліцензія disclaimer' },
+  { title: 'Усі runbook\'и (за критичністю)', hint: 'g r', href: '/?kind=runbook&sort=severity', keys: 'runbook інцидент incident' },
+  { title: 'Калькулятор chmod', hint: 'інструмент', href: '/tools/chmod', keys: 'chmod права permissions rwx' },
+  { title: 'Калькулятор підмереж CIDR', hint: 'інструмент', href: '/tools/cidr', keys: 'cidr subnet підмережа маска ip' },
+  { title: 'Конструктор cron', hint: 'інструмент', href: '/tools/cron', keys: 'cron crontab розклад таймер' },
+  { title: 'Генератор systemd-юніта', hint: 'інструмент', href: '/tools/systemd', keys: 'systemd unit service юніт сервіс daemon hardening' },
+  { title: 'Генератор nginx reverse proxy', hint: 'інструмент', href: '/tools/nginx', keys: 'nginx proxy проксі reverse server_name https hsts websocket' },
+  { title: 'Конструктор tar / rsync / find', hint: 'інструмент', href: '/tools/commands', keys: 'tar rsync find архів бекап backup синхронізація пошук команда' },
+  { title: 'Декодер TLS-сертифіката (PEM)', hint: 'інструмент', href: '/tools/x509', keys: 'tls ssl x509 pem сертифікат certificate openssl san fingerprint' },
+  { title: 'Адмінка: новий запис', hint: 'g a', href: '/admin/new', keys: 'admin адмін новий створити', adminOnly: true },
+  { title: 'Головна', hint: 'g h', href: '/', keys: 'home головна база' },
+  { title: 'Політика конфіденційності', hint: 'сторінка', href: '/privacy', keys: 'privacy конфіденційність приватність cookie дані' },
+  { title: 'Умови використання', hint: 'сторінка', href: '/terms', keys: 'terms умови відповідальність ліцензія disclaimer' },
 ]
 
 let dialog
@@ -24,6 +24,7 @@ let list
 let items = []
 let selected = 0
 let searchId = 0
+let goTo = (href) => { location.href = href }
 
 /** `notice` is an informational line above the results (too-short query, offline, …). */
 function render(groups, notice = '') {
@@ -54,9 +55,9 @@ const search = debounce(async (text) => {
   try {
     const result = await api.list({ q: text, limit: 8 })
     if (id !== searchId) return   // a newer query is in flight; drop this stale response
-    const entries = result.data.map((e) => ({ title: e.title, hint: [KIND_LABEL[e.kind], e.severity === 'info' ? '' : SEVERITY_LABEL[e.severity]].filter(Boolean).join(' · '), href: `#/e/${e.slug}` }))
+    const entries = result.data.map((e) => ({ title: e.title, hint: [KIND_LABEL[e.kind], e.severity === 'info' ? '' : SEVERITY_LABEL[e.severity]].filter(Boolean).join(' · '), href: `/entry/${e.slug}` }))
     // Last resort: open the library filtered by this query (the header search is the only search UI).
-    const all = { title: `Показати всі результати для «${text.trim()}»`, hint: '', icon: '↵', href: `#/?q=${encodeURIComponent(text.trim())}` }
+    const all = { title: `Показати всі результати для «${text.trim()}»`, hint: '', icon: '↵', href: `/?q=${encodeURIComponent(text.trim())}` }
     render([{ title: 'Записи', items: entries }, { title: 'Пошук', items: [all] }, commands])
   } catch (error) {
     if (id !== searchId) return
@@ -69,7 +70,7 @@ function choose(index) {
   const item = items[index]
   if (!item) return
   dialog.close()
-  location.hash = item.href
+  goTo(item.href)
 }
 
 function highlightSelected() {
@@ -90,7 +91,8 @@ export function openPalette(initial = '') {
   if (initial) search(initial)
 }
 
-export function initPalette() {
+export function initPalette(ctx) {
+  goTo = ctx.navigate
   dialog = $('#palette')
   input = $('#palette-input')
   list = $('#palette-results')

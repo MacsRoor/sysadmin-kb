@@ -1,4 +1,4 @@
-// Static legal pages (#/privacy, #/terms): pure client-side markup, 0 Worker/D1 requests.
+// Static legal pages (/privacy, /terms): pure client-side markup, 0 Worker/D1 requests.
 import { esc } from '../dom.js'
 
 export const CONTACT_EMAIL = 'support@opornyk.pp.ua'
@@ -65,27 +65,14 @@ export const LEGAL_PAGES = {
   terms: { title: 'Умови використання та відмова від відповідальності', body: TERMS },
 }
 
-const CLEAN_PATH = /^\/(privacy|terms)\/?$/
-
-/**
- * Direct visits to /privacy or /terms (e.g. links from the Google OAuth consent screen) get index.html via the
- * SPA fallback; this maps them onto the hash route on `/`. Returns the replacement URL, or null to leave it.
- * An explicit hash wins; the query string is dropped together with the path.
- */
-export function cleanLegalUrl(pathname, search, hash) {
-  const match = CLEAN_PATH.exec(pathname)
-  if (!match) return null
-  return `/${hash && hash !== '#' ? hash : `#/${match[1]}`}`
-}
-
 export function legalPageHtml(page) {
   const { title, body } = LEGAL_PAGES[page]
   const other = page === 'privacy' ? ['terms', 'Умови використання'] : ['privacy', 'Політика конфіденційності']
   return `<article class="legal">
-    <nav class="crumbs" aria-label="Шлях"><a href="#/">Бібліотека</a><span aria-hidden="true">/</span><span>Правова інформація</span></nav>
+    <nav class="crumbs" aria-label="Шлях"><a href="/">Бібліотека</a><span aria-hidden="true">/</span><span>Правова інформація</span></nav>
     <header class="entry-head legal-head">
       <h1>${esc(title)}</h1>
-      <p class="legal-meta">Актуально на <time datetime="${UPDATED.iso}">${UPDATED.label}</time> · Див. також: <a href="#/${other[0]}">${other[1]}</a></p>
+      <p class="legal-meta">Актуально на <time datetime="${UPDATED.iso}">${UPDATED.label}</time> · Див. також: <a href="/${other[0]}">${other[1]}</a></p>
     </header>
     <div class="prose legal-body">${body}</div>
   </article>`

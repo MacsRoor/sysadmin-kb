@@ -115,7 +115,7 @@ const disarmTimers = new WeakMap()
 async function renderList(main, ctx, identity, onLogout) {
   const who = identity.kind === 'google' ? `<span class="chip" title="Google-сесія">● ${esc(identity.email)}</span>` : '<span class="chip" title="Вхід токеном">● токен</span>'
   main.innerHTML = `<div class="admin-head"><h1>Адмінка</h1>
-      <div class="form-actions">${who}<a class="btn primary" href="#/admin/new">+ новий запис</a><button class="btn" id="logout">вийти</button></div></div>
+      <div class="form-actions">${who}<a class="btn primary" href="/admin/new">+ новий запис</a><button class="btn" id="logout">вийти</button></div></div>
     <div class="toolbar-row"><label class="inline-search"><span aria-hidden="true">⌕</span><input id="admin-q" type="search" placeholder="Знайти запис…" autocomplete="off"></label></div>
     <ul class="admin-list" id="admin-list"></ul>
     <div class="load-more"><button class="btn" id="admin-more" hidden>ще ↓</button></div>`
@@ -127,8 +127,8 @@ async function renderList(main, ctx, identity, onLogout) {
     const html = result.data.map((e) => `<li data-slug="${esc(e.slug)}">
         ${kindBadge(e.kind)} ${severityBadge(e.severity)}
         <span class="grow"><strong>${esc(e.title)}</strong><br><span class="slug">${esc(e.slug)} · ${esc(e.section)}</span></span>
-        <a class="btn small" href="#/e/${esc(e.slug)}?fresh=1">відкрити</a>
-        <a class="btn small" href="#/admin/edit/${esc(e.slug)}">✎ редагувати</a>
+        <a class="btn small" href="/entry/${esc(e.slug)}?fresh=1">відкрити</a>
+        <a class="btn small" href="/admin/edit/${esc(e.slug)}">✎ редагувати</a>
         <button class="btn small danger" data-delete="${esc(e.slug)}">видалити</button></li>`).join('')
     const list = $('#admin-list', main)
     list.innerHTML = append ? list.innerHTML + html : html || '<li class="muted">Порожньо</li>'
@@ -215,7 +215,7 @@ async function renderEditor(main, slug, ctx) {
   let steps = e.steps.map(({ title, details, command }) => ({ title, details, command }))
   let slugTouched = Boolean(existing)
 
-  main.innerHTML = `<div class="crumbs"><a href="#/admin">адмінка</a> / ${existing ? `редагування ${esc(existing.slug)}` : 'новий запис'}</div>
+  main.innerHTML = `<div class="crumbs"><a href="/admin">адмінка</a> / ${existing ? `редагування ${esc(existing.slug)}` : 'новий запис'}</div>
     <form id="editor" class="form-stack panel admin-form" novalidate>
       <div class="form-grid">
         <label class="field">Заголовок<input name="title" value="${esc(e.title)}" required maxlength="160"></label>
@@ -237,7 +237,7 @@ async function renderEditor(main, slug, ctx) {
         <div><button type="button" class="btn small" id="add-step">+ крок</button></div>
       </fieldset>
       <div class="error-text" id="form-error" role="alert"></div>
-      <div class="form-actions"><button class="btn primary" id="save">${existing ? 'Зберегти' : 'Створити'}</button><a class="btn" href="#/admin" id="cancel">Скасувати</a><span class="muted small-note" id="dirty-note" hidden>є незбережені зміни</span></div>
+      <div class="form-actions"><button class="btn primary" id="save">${existing ? 'Зберегти' : 'Створити'}</button><a class="btn" href="/admin" id="cancel">Скасувати</a><span class="muted small-note" id="dirty-note" hidden>є незбережені зміни</span></div>
     </form>`
 
   const form = $('#editor', main)
@@ -309,7 +309,7 @@ async function renderEditor(main, slug, ctx) {
       toast(existing ? 'Збережено' : 'Створено')
       await ctx.meta(true)
       ctx.refreshSidebar()
-      ctx.navigate(`#/e/${result.slug}?fresh=1`)
+      ctx.navigate(`/entry/${result.slug}?fresh=1`)
     } catch (error) {
       $('#form-error', main).textContent = showFieldError(form, { message: error.message, status: error.status })
       setBusy(save, false)
@@ -347,7 +347,7 @@ async function renderEditor(main, slug, ctx) {
 export async function renderAdmin(main, { mode, slug, query }, ctx) {
   const retry = () => renderAdmin(main, { mode, slug }, ctx)
   const authError = query?.get('auth_error')
-  if (authError) history.replaceState(null, '', '#/admin') // don't keep the error in the URL
+  if (authError) history.replaceState(null, '', '/admin') // don't keep the error in the URL
   main.innerHTML = '<div class="skeleton"></div>'
   const identity = await checkAuth({ force: true })
   if (ctx.signal?.aborted) return null

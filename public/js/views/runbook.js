@@ -119,7 +119,7 @@ export function mountRunbook(host, entry, { getVars = () => [] } = {}) {
   note.addEventListener('input', saveNote)
 
   const copyReport = async () => {
-    const url = `${location.origin}/#/e/${encodeURIComponent(entry.slug)}`
+    const url = `${location.origin}/entry/${encodeURIComponent(entry.slug)}`
     const report = buildReport(entry, { ...state, note: note.value.slice(0, MAX_NOTE_LENGTH) }, Date.now(), { url, vars: getVars() })
     const copied = await copyText(report)
     toast(copied ? 'Звіт скопійовано — вставте в тікет або чат' : 'Не вдалося скопіювати', copied ? 'ok' : 'error')

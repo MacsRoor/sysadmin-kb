@@ -3,7 +3,7 @@ import app from '../src/index'
 import { HSTS } from '../src/http'
 import type { Env } from '../src/types'
 // @ts-expect-error plain JS module without types
-import { LEGAL_PAGES, cleanLegalUrl, legalPageHtml } from '../public/js/views/legal.js'
+import { LEGAL_PAGES, legalPageHtml } from '../public/js/views/legal.js'
 
 // /api/health touches neither D1 nor a rate-limit binding, so an empty env is enough.
 const env = {} as Env
@@ -29,24 +29,7 @@ describe('HSTS on API responses', () => {
   })
 })
 
-describe('clean legal URLs → SPA hash routes', () => {
-  it('maps /privacy and /terms (with or without a trailing slash) to their hash route on /', () => {
-    expect(cleanLegalUrl('/privacy', '', '')).toBe('/#/privacy')
-    expect(cleanLegalUrl('/terms', '', '')).toBe('/#/terms')
-    expect(cleanLegalUrl('/privacy/', '', '')).toBe('/#/privacy')
-    expect(cleanLegalUrl('/terms/', '?utm=x', '')).toBe('/#/terms')
-  })
-
-  it('keeps an explicit hash but still cleans the path', () => {
-    expect(cleanLegalUrl('/privacy', '', '#/terms')).toBe('/#/terms')
-  })
-
-  it('leaves every other path alone', () => {
-    for (const path of ['/', '/index.html', '/privacy.html', '/privacyx', '/api/privacy', '/e/privacy', '/PRIVACY']) {
-      expect(cleanLegalUrl(path, '', '')).toBeNull()
-    }
-  })
-
+describe('legal pages', () => {
   it('renders both pages with the contact address and no network-bound markup', () => {
     expect(Object.keys(LEGAL_PAGES).sort()).toEqual(['privacy', 'terms'])
     for (const page of Object.keys(LEGAL_PAGES)) {
@@ -57,5 +40,8 @@ describe('clean legal URLs → SPA hash routes', () => {
     }
     expect(legalPageHtml('privacy')).toContain('localStorage')
     expect(legalPageHtml('terms')).toContain('AS IS')
+    // Cross-links use clean URLs (no #/ hash routes any more).
+    expect(legalPageHtml('privacy')).toContain('href="/terms"')
+    expect(legalPageHtml('terms')).toContain('href="/privacy"')
   })
 })

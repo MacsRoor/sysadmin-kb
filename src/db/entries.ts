@@ -89,6 +89,21 @@ export async function getEntry(db: D1Database, slug: string): Promise<EntryDetai
   return { ...toSummary(row), body: row.body, createdAt: row.created_at, steps: stepsResult.results as RunbookStep[] }
 }
 
+/** Sitemaps hold at most 50 000 URLs; stay well below it. */
+export const SITEMAP_LIMIT = 45_000
+
+/**
+ * Every public entry for /sitemap.xml, newest first (idx_entries_updated). All entries are public today;
+ * once private drafts exist (Phase 5) they must be filtered out right here.
+ */
+export async function listSitemapEntries(db: D1Database): Promise<{ slug: string; updatedAt: string }[]> {
+  const { results } = await db
+    .prepare('SELECT slug, updated_at FROM entries ORDER BY updated_at DESC LIMIT ?')
+    .bind(SITEMAP_LIMIT)
+    .all<{ slug: string; updated_at: string }>()
+  return results.map((row) => ({ slug: row.slug, updatedAt: row.updated_at }))
+}
+
 export async function getMeta(db: D1Database) {
   const [sections, tags, totals] = await db.batch([
     db.prepare('SELECT s.id, s.title, s.description, s.icon, (SELECT COUNT(*) FROM entries e WHERE e.section_id = s.id) AS count FROM sections s ORDER BY s.sort_order, s.id'),

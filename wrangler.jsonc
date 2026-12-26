@@ -15,7 +15,7 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"],
+    "run_worker_first": ["/api/*", "/entry/*", "/sitemap.xml", "/robots.txt"],
     // Unknown non-API paths get index.html straight from the asset layer: no Worker invocation.
     "not_found_handling": "single-page-application"
   },

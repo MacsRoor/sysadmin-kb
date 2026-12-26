@@ -33,8 +33,12 @@ async function parseEntry(c: Context<AppEnv>): Promise<ParseResult> {
   return { ok: true, data: parsed.data }
 }
 
-/** Edge copies every mutation can make stale: tag list + counters, and the entry page(s). */
-const stalePaths = (...slugs: string[]) => ['/api/meta', ...new Set(slugs).values()].map((p) => (p.startsWith('/') ? p : `/api/entries/${p}`))
+/** Edge copies every mutation can make stale: tag list + counters, the sitemap, and each entry's JSON + HTML page. */
+export const stalePaths = (...slugs: string[]) => [
+  '/api/meta',
+  '/sitemap.xml',
+  ...[...new Set(slugs)].flatMap((slug) => [`/api/entries/${slug}`, `/entry/${slug}`]),
+]
 
 function writeError(c: Context<AppEnv>, error: unknown): Response {
   if (error instanceof ConflictError) return jsonError(c, 409, 'Запис із таким slug уже існує.')

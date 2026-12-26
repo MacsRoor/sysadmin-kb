@@ -25,7 +25,7 @@ async function pkceChallenge(verifier: string): Promise<string> {
 
 function fail(c: Context, code: AuthErrorCode) {
   c.header('Cache-Control', NO_STORE)
-  return c.redirect(`/#/admin?auth_error=${code}`, 302)
+  return c.redirect(`/admin?auth_error=${code}`, 302)
 }
 
 interface Identity { email: string; verified: boolean }
@@ -102,7 +102,7 @@ authRoutes.get('/google/callback', async (c) => {
 
   await issueSession(c, identity.email)
   c.header('Cache-Control', NO_STORE)
-  return c.redirect('/#/admin', 302)
+  return c.redirect('/admin', 302)
 })
 
 authRoutes.get('/me', async (c) => {

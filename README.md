@@ -3,7 +3,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v0.6.0** · прод: https://opornyk.pp.ua
+**v0.7.0** · прод: https://opornyk.pp.ua
 
 ## Можливості
 
@@ -36,6 +36,10 @@ runbook'и для інцидентів. Працює повністю на **Clo
   записів після змін в адмінці та виходу з неї.
 - Адмінка (CRUD записів, редактор із превʼю): вхід через **Google OAuth2** або **токен**; для гостей
   усі адмін-елементи приховані.
+- **Чисті URL і SEO:** `/entry/:slug`, `/tools/:tool`, `/privacy`, `/terms`, `/admin` (History API, без
+  перезавантаження; старі посилання `/#/…` автоматично ведуть на нові). Сторінка запису віддається Worker'ом
+  з власними `<title>`, description, canonical, Open Graph і JSON-LD (`TechArticle` / `HowTo`); неіснуючий
+  запис — справжній `404` з `noindex`. `/sitemap.xml`, `/robots.txt`, `/api/health` для uptime-моніторингу.
 
 ## Стек
 
@@ -47,9 +51,11 @@ runbook'и для інцидентів. Працює повністю на **Clo
 | Авторизація | Bearer-токен або Google OAuth2 (PKCE + state) → HMAC-SHA256 cookie-сесія (Web Crypto) |
 | Тести | Vitest + `getPlatformProxy` (справжня локальна D1) |
 
-Ліміти Free: статика не витрачає квоту Worker'а (`run_worker_first: ["/api/*"]`); пагінація `LIMIT n+1`
-без `COUNT(*)`; FTS замість `LIKE '%…%'`; edge-кеш публічних GET (на власному домені); rate limit
-120 запитів/хв (публічне API) і 30 запитів/хв (адмінка) з однієї IP.
+Ліміти Free: статика й інші сторінки не витрачають квоту Worker'а — він запускається лише для
+`/api/*`, `/entry/*`, `/sitemap.xml`, `/robots.txt` (`run_worker_first`); пагінація `LIMIT n+1` без `COUNT(*)`;
+FTS замість `LIKE '%…%'`; edge-кеш публічних GET, сторінок записів (10 хв), sitemap (1 год) і robots (1 доба) —
+скидається після змін в адмінці; rate limit 120 запитів/хв (публічне) і 30 запитів/хв (адмінка) з однієї IP;
+`/api/health` не читає D1.
 
 ## Структура
 
@@ -59,10 +65,13 @@ seed/content/*.md             стартовий контент (Markdown + fron
 seed/build.mjs                генератор seed.sql (ідемпотентний; оновлює текст лише невідредагованих в адмінці записів)
 seed.sql                      згенерований сід (не редагувати вручну)
 src/
-  index.ts                    Hono-застосунок, підключення маршрутів і middleware
+  index.ts                    Hono-застосунок, маршрути, заголовки безпеки (API і сторінки Worker'а), /api/health
+  site.ts                     VERSION (= package.json), канонічний origin, шляхи Worker'а (= run_worker_first)
   routes/public.ts            GET /api/meta, /api/entries, /api/entries/:slug (+ edge-кеш)
-  routes/admin.ts             POST/PUT/DELETE /api/admin/entries (скидають edge-кеш /api/meta і запису)
-  edge-cache.ts               edge-кеш публічних GET: ключі, скидання після змін, X-KB-Fresh для адміна
+  routes/admin.ts             POST/PUT/DELETE /api/admin/entries (скидають edge-кеш meta, запису, його сторінки й sitemap)
+  routes/pages.ts             GET /entry/:slug: index.html + SEO-теги (екрановані), 404 з noindex
+  routes/seo.ts               GET /robots.txt, /sitemap.xml
+  edge-cache.ts               edge-кеш: ключі API й сторінок (з версією релізу), скидання після змін, X-KB-Fresh
   auth/google.ts              /api/auth/google, /callback, /me, /status, /logout
   auth/session.ts             підпис/перевірка cookie-сесії (HMAC-SHA256)
   middleware/auth.ts          requireAdmin (токен або сесія + CSRF-перевірка Origin), rate limit
@@ -70,14 +79,15 @@ src/
   schemas.ts                  zod-схеми запитів
 public/
   index.html, css/app.css     оболонка і стилі (світла тема + темна за системою/перемикачем)
-  js/main.js                  роутер, гарячі клавіші, копіювання
+  js/main.js                  навігація (History API, перехоплення посилань), сайдбар, гарячі клавіші, копіювання
+  js/router.js                чисті маршрути, редірект старих `#/…`, правила перехоплення кліків (без DOM)
   js/auth-state.js            стан авторизації (показ/приховування адмін-елементів)
   js/views/*.js               сторінки: home, entry, runbook, tools, admin, legal
   js/views/entry-item.js      рядок запису для списку й сітки (бібліотека, «Поруч у розділі»)
   js/views/popover-core.js    спільне ядро поповерів: один відкритий, розміщення в межах екрана, Esc / Ctrl+K
   js/views/select-popover.js  поповер одиночного вибору (розділ, тип, критичність, сортування)
   js/views/tag-popover.js     поповер «Теги»: пошук, мультивибір, клавіатура, застосування при закритті
-  js/views/legal.js           `#/privacy`, `#/terms` (+ чисті `/privacy`, `/terms` → hash); 0 запитів до Worker/D1
+  js/views/legal.js           `/privacy`, `/terms`; 0 запитів до Worker/D1
   js/template-vars.js         змінні `{{var|default}}`: пошук у коді, очищення значень, підстановка
   js/views/vars-panel.js      панель «Змінні підстановки»: живе оновлення коду, збереження в localStorage
   js/tag-filter.js            чиста логіка фільтра тегів (розбір, ліміт 5, порядок у поповері)
@@ -97,7 +107,7 @@ public/
   js/offline.js               реєстрація SW, індикатор офлайну, очищення API-кешу після мутацій / виходу
   _headers                    CSP (+ worker-src / manifest-src), HSTS, Referrer/Permissions-Policy;
                               CSS/JS з `max-age=0, must-revalidate`, /sw.js з `no-cache`
-tests/                        256 тестів: правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
+tests/                        280+ тестів: чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 
@@ -149,4 +159,48 @@ npx wrangler secret put APP_ACCESS_TOKEN    # і решта секретів з 
 ```bash
 npm run typecheck && npm test
 npx wrangler deploy
+curl -s https://opornyk.pp.ua/api/health     # {"ok":true,"version":"<нова версія>"}
 ```
+
+## Операції: бекап D1 і відкат релізу
+
+**Бекап.** Повний `d1 export` не працює з віртуальними таблицями (FTS5), тому вивантажуються лише дані
+звичайних таблиць; схему й пошуковий індекс відтворює міграція. Файли `backups/` не комітяться (`.gitignore`).
+
+```bash
+mkdir -p backups
+npx wrangler d1 export sysadmin-kb --remote --no-schema \
+  --table sections --table entries --table tags --table entry_tags --table runbook_steps \
+  --output backups/sysadmin-kb-$(date +%F).sql
+```
+
+**Перевірка бекапу / відновлення в окрему локальну D1** (робоча `.wrangler/` не зачіпається):
+
+```bash
+npx wrangler d1 migrations apply sysadmin-kb --local --persist-to .restore-test   # схема + FTS + тригери
+npx wrangler d1 execute sysadmin-kb --local --persist-to .restore-test --file backups/sysadmin-kb-YYYY-MM-DD.sql
+npx wrangler d1 execute sysadmin-kb --local --persist-to .restore-test \
+  --command "SELECT COUNT(*) AS entries, (SELECT COUNT(*) FROM entries_fts) AS fts FROM entries"
+```
+
+Тригери заповнюють `entries_fts` під час імпорту, тож пошук працює одразу. Для повного відновлення продакшену
+краще **Time Travel** (точка в часі за останні 7 днів на Free, без ручних файлів):
+
+```bash
+npx wrangler d1 time-travel info sysadmin-kb                                  # поточний bookmark
+npx wrangler d1 time-travel restore sysadmin-kb --timestamp=2026-12-26T10:00:00Z
+```
+
+**Відкат релізу.** Worker і статика версіонуються разом; відкат не змінює дані D1.
+
+```bash
+npx wrangler deployments list                       # знайти попередню версію
+npx wrangler rollback <VERSION_ID> --message "rollback: <причина>"
+curl -s https://opornyk.pp.ua/api/health            # version — попередня
+curl -sI https://opornyk.pp.ua/ | grep -iE "^HTTP|strict-transport|content-security"
+curl -s https://opornyk.pp.ua/ | grep -o 'brand-tag">v[0-9.]*'
+```
+
+Service Worker має `VERSION` у `sw.js`, тож після відкату браузери самі встановлять попередню версію
+й перебудують кеш. Якщо реліз змінював схему D1 — відкат коду не відкочує міграцію: відновіть дані
+через Time Travel або підготуйте зворотну міграцію.

@@ -105,14 +105,14 @@ export function openTagPopover({ anchor, allTags, selected, onChange = () => {},
     if (!event.target.closest?.(ACTIONABLE)) { close(); return }
     // A chip ×, a tag in a row, an entry link, the search button…: close now but apply only after
     // that click has run — otherwise our re-render would swallow it (the old "second click" bug).
-    const hashAtPointerDown = location.hash
+    const urlAtPointerDown = location.pathname + location.search
     close({ apply: false, revert: false })
     let timer = 0
     const finish = (clickEvent) => {
       clearTimeout(timer)
       document.removeEventListener('click', finish)
       const navigatingAway = clickEvent && !clickEvent.defaultPrevented && clickEvent.target.closest?.('a[href]')
-      const alreadyHandled = location.hash !== hashAtPointerDown // e.g. the chip × applied pending tags itself
+      const alreadyHandled = location.pathname + location.search !== urlAtPointerDown // e.g. the chip × applied pending tags itself
       if (!navigatingAway && !alreadyHandled && changed()) onApply(current)
     }
     document.addEventListener('click', finish) // bubble phase: after the target's own handlers

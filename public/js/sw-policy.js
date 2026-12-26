@@ -2,6 +2,8 @@
 // Fail-closed: anything not explicitly allow-listed is passed straight to the network and never stored.
 // Ready for Phase 5 (RBAC, private drafts): authenticated / private / no-store traffic is never cached.
 
+import { matchRoute } from './router.js'
+
 export const CACHE_PREFIX = 'kb-'
 export const API_CACHE_PREFIX = 'kb-api-'
 export const MAX_API_ENTRIES = 150
@@ -17,7 +19,7 @@ export const SHELL_ASSETS = [
   '/', '/manifest.webmanifest', '/favicon.svg', '/css/app.css',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png',
   '/js/api.js', '/js/auth-state.js', '/js/dom.js', '/js/google-login.js', '/js/highlight.js', '/js/main.js', '/js/markdown.js',
-  '/js/offline.js', '/js/palette.js', '/js/sw-policy.js', '/js/tag-filter.js', '/js/template-vars.js',
+  '/js/offline.js', '/js/palette.js', '/js/router.js', '/js/sw-policy.js', '/js/tag-filter.js', '/js/template-vars.js',
   '/js/tools/asn1.js', '/js/tools/chmod.js', '/js/tools/cidr.js', '/js/tools/cmd-builder.js', '/js/tools/config-fields.js',
   '/js/tools/cron.js', '/js/tools/nginx-proxy.js', '/js/tools/systemd-unit.js', '/js/tools/x509.js',
   '/js/views/admin.js', '/js/views/entry-item.js', '/js/views/entry.js', '/js/views/home.js', '/js/views/legal.js',
@@ -54,7 +56,9 @@ export function classifyRequest({ method, url, headers, mode }, origin) {
     return PUBLIC_API.some((re) => re.test(path)) ? 'api' : 'bypass'
   }
   if (path === '/sw.js') return 'bypass'
-  if (mode === 'navigate') return 'navigate'
+  // Only app pages get the offline shell; /sitemap.xml, /robots.txt, unknown paths go straight to the network.
+  // A navigation's own response is never stored (only `/` refreshes the shell), so /admin* and 404s never land in a cache.
+  if (mode === 'navigate') return matchRoute(path) ? 'navigate' : 'bypass'
   return SHELL_PATH.test(path) && !path.includes('..') ? 'shell' : 'bypass'
 }
 

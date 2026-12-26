@@ -25,7 +25,7 @@ export async function renderEntry(main, slug, query, ctx) {
     if (signal?.aborted) return null
     main.innerHTML = isOfflineError(error)
       ? offlineNoticeHtml('Цей запис')
-      : `<div class="empty"><b>${error.status === 404 ? '404' : 'ERR'}</b>${esc(error.message)} <a href="#/">До бібліотеки</a></div>`
+      : `<div class="empty"><b>${error.status === 404 ? '404' : 'ERR'}</b>${esc(error.message)} <a href="/">До бібліотеки</a></div>`
     return null
   }
   const meta = await ctx.meta(fresh)
@@ -35,13 +35,13 @@ export async function renderEntry(main, slug, query, ctx) {
   document.title = `${entry.title} — Опорник`
 
   main.innerHTML = `<article>
-    <nav class="crumbs" aria-label="Шлях"><a href="#/">Бібліотека</a><span aria-hidden="true">/</span><a href="#/?section=${esc(entry.section)}">${esc(section?.title ?? entry.section)}</a></nav>
+    <nav class="crumbs" aria-label="Шлях"><a href="/">Бібліотека</a><span aria-hidden="true">/</span><a href="/?section=${esc(entry.section)}">${esc(section?.title ?? entry.section)}</a></nav>
     <header class="entry-head">
       <h1>${esc(entry.title)}</h1>
       ${entry.summary ? `<p class="entry-summary">${esc(entry.summary)}</p>` : ''}
       <div class="entry-meta">${kindBadge(entry.kind)}${severityBadge(entry.severity)}
         <time class="meta-date" datetime="${esc(entry.updatedAt)}">оновлено ${esc(formatDate(entry.updatedAt))}</time>
-        <span class="entry-tags">${entry.tags.map((t) => `<a class="chip" href="#/?tag=${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</span>
+        <span class="entry-tags">${entry.tags.map((t) => `<a class="chip" href="/?tag=${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</span>
       </div>
     </header>
     <div id="vars-host"></div>
@@ -49,7 +49,7 @@ export async function renderEntry(main, slug, query, ctx) {
       <div class="prose">${renderMarkdown(entry.body)}</div>
       ${isRunbook ? '<div id="runbook-host"></div>' : ''}
     </div>
-    <a class="edit-link" href="#/admin/edit/${esc(entry.slug)}" data-admin-only>Редагувати в адмінці</a>
+    <a class="edit-link" href="/admin/edit/${esc(entry.slug)}" data-admin-only>Редагувати в адмінці</a>
     <div id="related"></div>
   </article>`
 

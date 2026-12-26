@@ -11,7 +11,7 @@ export function entryItem(entry, sectionsById = {}, activeTags = []) {
     const on = activeTags.includes(t)
     return `<span class="ei-tag${on ? ' is-active' : ''}" data-tag="${esc(t)}" title="${on ? 'Прибрати з фільтра' : 'Додати до фільтра'}: #${esc(t)}">${esc(t)}</span>`
   }).join('')
-  return `<a class="entry-item" href="#/e/${esc(entry.slug)}">
+  return `<a class="entry-item" href="/entry/${esc(entry.slug)}">
     <span class="ei-main">
       <span class="ei-title">${esc(entry.title)}</span>
       <span class="ei-summary">${esc(entry.summary)}</span>

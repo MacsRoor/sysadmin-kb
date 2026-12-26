@@ -33,7 +33,7 @@ export function offlineNoticeHtml(what = 'Цей запис', { wrap = true } = 
   const inner = `<b>Офлайн</b>
     <p>${esc(what)} ще не відкривали на цьому пристрої, тому збереженої копії немає. Підключіться до мережі й спробуйте ще раз.</p>
     <p class="muted">Без мережі доступні раніше відкриті записи й усі інструменти.</p>
-    <div class="suggest"><a class="btn" href="#/">До бібліотеки</a><a class="btn" href="#/tools">Інструменти</a></div>`
+    <div class="suggest"><a class="btn" href="/">До бібліотеки</a><a class="btn" href="/tools">Інструменти</a></div>`
   return wrap ? `<div class="empty offline-notice" role="status">${inner}</div>` : inner
 }
 

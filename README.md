@@ -3,7 +3,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v0.4.0** · прод: https://opornyk.pp.ua
+**v0.5.0** · прод: https://opornyk.pp.ua
 
 ## Можливості
 
@@ -24,7 +24,12 @@ runbook'и для інцидентів. Працює повністю на **Clo
   в Markdown одним кліком (кроки `[x]`/`[ ]`, час локальний + UTC, параметри, посилання).
 - Змінні підстановки в командах: `{{domain}}` / `{{domain|example.com}}` у коді статей і кроків → панель полів над
   записом; команди оновлюються на льоту й копіюються з підставленими значеннями (лише `textContent`, без XSS).
-- Клієнтські міні-інструменти (0 навантаження на Worker): `chmod`, CIDR/підмережі, конструктор `cron`.
+- Клієнтські міні-інструменти (0 навантаження на Worker): `chmod`, CIDR/підмережі, конструктор `cron`, а також:
+  - генератор **systemd-юніта** (User/Group, ExecStart, Restart, EnvironmentFile, hardening, команди встановлення);
+  - генератор **nginx reverse proxy** (HTTPS/HSTS, WebSocket, ліміт тіла, таймаути, proxy-заголовки, `nginx -t`);
+  - конструктор команд **tar / rsync / find** (шаблони, прапорці з поясненнями, коректне екранування для shell);
+  - **декодер TLS-сертифіката (PEM)** на чистому JS: Subject/Issuer, SAN, терміни й статус, SHA-256, ланцюжки.
+  Поля генераторів перевіряються за allow-list — перенос рядка чи `;` не додадуть директиву.
 - Адмінка (CRUD записів, редактор із превʼю): вхід через **Google OAuth2** або **токен**; для гостей
   усі адмін-елементи приховані.
 
@@ -72,10 +77,17 @@ public/
   js/template-vars.js         змінні `{{var|default}}`: пошук у коді, очищення значень, підстановка
   js/views/vars-panel.js      панель «Змінні підстановки»: живе оновлення коду, збереження в localStorage
   js/tag-filter.js            чиста логіка фільтра тегів (розбір, ліміт 5, порядок у поповері)
-  js/tools/*.js               логіка chmod / CIDR / cron
+  js/views/tools.js           сторінка інструментів: вкладки + активний інструмент (список спільний із сайдбаром)
+  js/views/tools/*.js         UI кожного інструмента (chmod, cidr, cron, systemd, nginx, commands, x509) + ui.js
+                              (живі код-блоки, поля форм; значення лише через textContent)
+  js/tools/*.js               чиста логіка без DOM (unit-тести):
+                                chmod / cidr / cron
+                                systemd-unit.js, nginx-proxy.js, config-fields.js (allow-list полів)
+                                cmd-builder.js (tar / rsync / find, shellQuote)
+                                asn1.js, x509.js (DER/PEM з лімітами глибини й розміру, SHA-256 через Web Crypto)
   _headers                    CSP, HSTS, Referrer/Permissions-Policy; CSS/JS з `max-age=0, must-revalidate`
                               (після деплою відвідувачі одразу отримують нові стилі; запити статики квоту не витрачають)
-tests/                        162 тести: API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
+tests/                        228 тестів: генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 

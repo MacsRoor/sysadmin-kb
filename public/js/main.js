@@ -8,7 +8,7 @@ import { renderAdmin } from './views/admin.js'
 import { renderEntry } from './views/entry.js'
 import { renderHome } from './views/home.js'
 import { cleanLegalUrl, renderLegal } from './views/legal.js'
-import { renderTools } from './views/tools.js'
+import { TOOL_TABS, renderTools } from './views/tools.js'
 
 const main = $('#main')
 let cleanup = null
@@ -26,7 +26,7 @@ export const ctx = {
 const ROUTES = [
   [/^\/$/, (m, q) => renderHome(main, q, ctx)],
   [/^\/e\/([a-z0-9-]+)$/, (m, q) => renderEntry(main, m[1], q, ctx)],
-  [/^\/tools(?:\/(chmod|cidr|cron))?$/, (m) => renderTools(main, m[1] ?? 'chmod')],
+  [/^\/tools(?:\/(chmod|cidr|cron|systemd|nginx|commands|x509))?$/, (m) => renderTools(main, m[1] ?? 'chmod')],
   [/^\/(privacy|terms)$/, (m) => renderLegal(main, m[1])],
   [/^\/admin(?:\/(new|edit)(?:\/([a-z0-9-]+))?)?$/, (m, q) => renderAdmin(main, { mode: m[1] ?? 'list', slug: m[2], query: q }, ctx)],
 ]
@@ -118,9 +118,7 @@ async function renderSidebar(fresh = false) {
       </ul>
       <div class="side-title">Інструменти</div>
       <ul class="side-list">
-        <li><a href="#/tools/chmod">chmod</a></li>
-        <li><a href="#/tools/cidr">CIDR і підмережі</a></li>
-        <li><a href="#/tools/cron">cron</a></li>
+        ${TOOL_TABS.map(([id, label]) => `<li><a href="#/tools/${id}">${esc(label)}</a></li>`).join('')}
       </ul>`
     markNav(parseHash().path, parseHash().query)
   } catch {

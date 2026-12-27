@@ -151,7 +151,11 @@ export function readTime(bytes, node) {
   if (!match) throw new Asn1Error(`Некоректна дата в сертифікаті: «${text.slice(0, 20)}».`)
   let year = Number(match[1])
   if (node.tag === 23) year += year < 50 ? 2000 : 1900
-  const date = new Date(Date.UTC(year, Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]), Number(match[6])))
-  if (Number.isNaN(date.getTime())) throw new Asn1Error(`Некоректна дата в сертифікаті: «${text}».`)
+  const [month, day, hour, minute, second] = match.slice(2).map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  // Date.UTC silently rolls over (month 99, 31 February…): the fields must come back unchanged.
+  const exact = !Number.isNaN(date.getTime()) && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day && date.getUTCHours() === hour && date.getUTCMinutes() === minute && date.getUTCSeconds() === second
+  if (!exact) throw new Asn1Error(`Некоректна дата в сертифікаті: «${text}».`)
   return date
 }

@@ -33,8 +33,9 @@ export function googleLoginEnabled(env: Env): boolean {
   return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
 }
 
-export function setSessionCookie(c: Context, token: string): void {
-  setCookie(c, SESSION_COOKIE, token, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: SESSION_TTL_SECONDS })
+/** The cookie lives as long as its session (7 days, or 30 minutes for a break-glass one). */
+export function setSessionCookie(c: Context, token: string, maxAge = SESSION_TTL_SECONDS): void {
+  setCookie(c, SESSION_COOKIE, token, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge })
 }
 
 export function clearSession(c: Context): void {
@@ -43,7 +44,9 @@ export function clearSession(c: Context): void {
 
 export const readSessionToken = (c: Context) => getCookie(c, SESSION_COOKIE) ?? null
 
-export const actorFromSession = (s: SessionRecord): Actor => ({ userId: s.userId, role: s.role, via: 'session', sessionId: s.sessionId, email: s.email })
+export const actorFromSession = (s: SessionRecord): Actor => ({
+  userId: s.userId, role: s.role, sessionId: s.sessionId, email: s.email, session: { kind: s.kind, expiresAt: s.expiresAt },
+})
 
 /**
  * Cookie → live session → actor with the user's CURRENT role and status (a role change or block takes effect on

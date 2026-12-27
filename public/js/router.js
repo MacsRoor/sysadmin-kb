@@ -12,8 +12,9 @@ export const ROUTES = [
   ['entry', new RegExp(`^/entry/(${SLUG})$`)],
   ['tools', new RegExp(`^/tools(?:/(${TOOL_IDS.join('|')}))?$`)],
   ['legal', /^\/(privacy|terms)$/],
+  ['guides', /^\/guides$/],
   // /admin (entries), /admin/new, /admin/edit/:slug, and the IAM tabs /admin/users | audit | sessions
-  ['admin', new RegExp(`^/admin(?:/(new|users|audit|sessions)|/(edit)/(${SLUG}))?$`)],
+  ['admin', new RegExp(`^/admin(?:/(new|users|audit|sessions|recovery)|/(edit)/(${SLUG}))?$`)],
 ]
 
 /** `/tools/` → `/tools` (one canonical form per page); the root stays `/`. */

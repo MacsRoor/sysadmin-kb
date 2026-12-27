@@ -6,7 +6,8 @@ import { auditStatement } from '../db/audit'
 import { createSession, findSession } from '../db/sessions'
 import { NOW_SQL, countActiveSuperAdmins, createUser, findUserByEmail, promoteToOwner, type User } from '../db/users'
 import { NO_STORE, PRIVATE_NO_STORE, isSameOrigin, jsonError, ok } from '../http'
-import { resolveActor, tokensMatch } from '../middleware/auth'
+import { tokensMatch } from '../auth/compare'
+import { resolveActor } from '../middleware/auth'
 import { permissionsOf, type Actor } from '../rbac'
 import type { AppEnv } from '../types'
 
@@ -27,11 +28,12 @@ function fail(c: Context, code: AuthErrorCode) {
 export function identityPayload(actor: Actor, google: boolean) {
   return {
     authenticated: true,
-    via: actor.via,
     email: actor.email,
     role: actor.role,
     permissions: permissionsOf(actor.role),
     google,
+    // Break-glass sessions: the admin shows a countdown banner until expiresAt.
+    session: actor.session ?? null,
   }
 }
 
@@ -103,7 +105,7 @@ authRoutes.get('/google/callback', async (c) => {
   const previous = readSessionToken(c)
   const old = previous ? await findSession(db, previous) : null
   const session = await createSession(db, user.id, c.req.header('User-Agent'))
-  const actor = { userId: user.id, role: user.role, via: 'session' as const }
+  const actor = { userId: user.id, role: user.role }
   await db.batch([
     db.prepare(`UPDATE users SET last_login_at = ${NOW_SQL} WHERE id = ?`).bind(user.id),
     ...(old && old.userId === user.id ? [db.prepare(`UPDATE sessions SET revoked_at = ${NOW_SQL} WHERE id = ? AND revoked_at IS NULL`).bind(old.sessionId)] : []),
@@ -116,12 +118,12 @@ authRoutes.get('/google/callback', async (c) => {
 })
 
 authRoutes.get('/me', async (c) => {
-  const resolved = await resolveActor(c)
+  const actor = await resolveActor(c)
   c.header('Cache-Control', PRIVATE_NO_STORE)
-  if (!resolved || !('actor' in resolved)) {
+  if (!actor) {
     return c.json({ success: false, error: 'Не автентифіковано.', google: googleLoginEnabled(c.env) }, 401)
   }
-  return ok(c, identityPayload(resolved.actor, googleLoginEnabled(c.env)))
+  return ok(c, identityPayload(actor, googleLoginEnabled(c.env)))
 })
 
 /**
@@ -129,10 +131,10 @@ authRoutes.get('/me', async (c) => {
  * without the browser logging a "401 Unauthorized" error for every anonymous visitor.
  */
 authRoutes.get('/status', async (c) => {
-  const resolved = await resolveActor(c)
+  const actor = await resolveActor(c)
   c.header('Cache-Control', PRIVATE_NO_STORE)
   const google = googleLoginEnabled(c.env)
-  return ok(c, resolved && 'actor' in resolved ? identityPayload(resolved.actor, google) : { authenticated: false, google })
+  return ok(c, actor ? identityPayload(actor, google) : { authenticated: false, google })
 })
 
 /** Ends THIS browser's session server-side (not just the cookie), then clears the cookie. */
@@ -144,7 +146,7 @@ authRoutes.post('/logout', async (c) => {
     const db = c.env.DB
     await db.batch([
       db.prepare(`UPDATE sessions SET revoked_at = ${NOW_SQL} WHERE id = ? AND revoked_at IS NULL`).bind(session.sessionId),
-      auditStatement(db, { userId: session.userId, role: session.role, via: 'session' }, 'auth.logout', { type: 'session', id: session.sessionId }),
+      auditStatement(db, { userId: session.userId, role: session.role }, 'auth.logout', { type: 'session', id: session.sessionId }),
     ])
   }
   clearSession(c)

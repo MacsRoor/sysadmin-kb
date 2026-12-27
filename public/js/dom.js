@@ -104,13 +104,29 @@ export function formatDateShort(iso) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', year: '2-digit' })
 }
 
-/** Transliterates Ukrainian to a URL slug (КМУ 2010 rules, simplified). */
+/** Transliterates Ukrainian to a URL slug (КМУ 2010 rules, simplified). Must match the server's SLUG_RE + length. */
 const TRANSLIT = {
   а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 'ie', ж: 'zh', з: 'z', и: 'y', і: 'i', ї: 'i', й: 'i',
   к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts',
   ч: 'ch', ш: 'sh', щ: 'shch', ь: '', ю: 'iu', я: 'ia', ы: 'y', э: 'e', ё: 'io', ъ: '',
 }
+export const SLUG_MAX = 80
 export function slugify(text) {
   return String(text).toLowerCase().split('').map((ch) => TRANSLIT[ch] ?? ch).join('')
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80)
+    .replace(/[^a-z0-9]+/g, '-') // also collapses runs: never "--"
+    .slice(0, SLUG_MAX)
+    .replace(/^-+|-+$/g, '') // AFTER the cut: a long title must not leave a dangling "-"
+}
+
+/**
+ * <meta name="robots" content="noindex…"> for a page rendered in the browser (client 404, unlisted pages):
+ * crawlers that run JS must not index it. The router drops it on the next navigation; also returns a remover.
+ */
+export function addNoindex(content = 'noindex') {
+  document.head.querySelectorAll('meta[name="robots"]').forEach((el) => el.remove())
+  const meta = document.createElement('meta')
+  meta.name = 'robots'
+  meta.content = content
+  document.head.append(meta)
+  return () => meta.remove()
 }

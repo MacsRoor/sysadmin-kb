@@ -9,14 +9,13 @@ import { idParam } from './json-body'
 
 /**
  * «Мої сесії». Only the caller's own sessions are visible or revocable: a foreign or unknown id is the same 404
- * (no BOLA, no enumeration). The break-glass token has no sessions of its own.
+ * (no BOLA, no enumeration).
  */
 export const sessionRoutes = new Hono<AppEnv>()
 sessionRoutes.use('*', requirePermission('sessions.own'))
 
 sessionRoutes.get('/', async (c) => {
   const actor = c.get('actor')
-  if (actor.userId === null) return ok(c, { items: [], currentId: null })
   const items = await listActiveSessions(c.env.DB, actor.userId)
   return ok(c, { items: items.map((s) => ({ ...s, current: s.id === actor.sessionId })), currentId: actor.sessionId })
 })
@@ -24,7 +23,6 @@ sessionRoutes.get('/', async (c) => {
 /** End every OTHER session (this browser stays signed in). */
 sessionRoutes.delete('/', async (c) => {
   const actor = c.get('actor')
-  if (actor.userId === null) return ok(c, { revoked: 0 })
   const db = c.env.DB
   const [result] = await db.batch([
     revokeUserSessionsStatement(db, actor.userId, actor.sessionId),
@@ -36,7 +34,7 @@ sessionRoutes.delete('/', async (c) => {
 sessionRoutes.delete('/:id', async (c) => {
   const actor = c.get('actor')
   const id = idParam(c.req.param('id'))
-  if (id === null || actor.userId === null || !(await revokeSession(c.env.DB, id, actor.userId))) {
+  if (id === null || !(await revokeSession(c.env.DB, id, actor.userId))) {
     return jsonError(c, 404, 'Сесію не знайдено.')
   }
   await auditStatement(c.env.DB, actor, 'session.revoke', { type: 'session', id }).run()

@@ -2,10 +2,7 @@
 # In production every value below goes in with: npx wrangler secret put <NAME>
 # Random value generator: node -e "console.log(crypto.randomUUID()+crypto.randomUUID())"
 
-# Option 1: login with a shared token
-APP_ACCESS_TOKEN=REPLACE_WITH_LONG_RANDOM_STRING
-
-# Option 2: "Sign in with Google" (enabled only when all four are set)
+# Admin sign-in: "Sign in with Google" (enabled when the client id + secret are set)
 # Google Cloud Console -> APIs & Services -> Credentials -> OAuth client ID (Web application).
 # Authorized redirect URIs: http://localhost:8787/api/auth/google/callback
 #                           https://opornyk.pp.ua/api/auth/google/callback
@@ -14,3 +11,10 @@ GOOGLE_CLIENT_SECRET=REPLACE_ME
 # Bootstrap only: the Google account(s) that may become the first super_admin while no active super_admin
 # exists. Everyone else needs an invite (Admin → Users and roles). Sessions are server-side (D1), no secret.
 ALLOWED_ADMIN_EMAIL=you@gmail.com
+
+# Optional break-glass recovery login (super_admin only, 30-minute session; works even without Google).
+# Empty / unset = feature OFF (404).
+# Store ONLY the SHA-256 hex of a long random token here — never the token itself. Generate both with:
+#   node -e "const c=require('crypto');const t=c.randomBytes(32).toString('base64url');console.log('token:',t);console.log('sha256:',c.createHash('sha256').update(t).digest('hex'))"
+# Production: npx wrangler secret put BREAK_GLASS_TOKEN_HASH   ·   off again: npx wrangler secret delete BREAK_GLASS_TOKEN_HASH
+BREAK_GLASS_TOKEN_HASH=

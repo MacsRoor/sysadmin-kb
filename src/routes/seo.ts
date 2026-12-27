@@ -9,9 +9,10 @@ export const seoRoutes = new Hono<AppEnv>()
 
 /** Tool tabs, in the same order as TOOL_TABS in public/js/views/tools.js (a test keeps them in sync). */
 export const TOOL_IDS = ['chmod', 'cidr', 'cron', 'systemd', 'nginx', 'commands', 'x509'] as const
-/** Last meaningful change of the static pages: tools (bump when a tool changes) and legal (= UPDATED in legal.js). */
+/** Last meaningful change of the static pages: tools (bump when a tool changes), guides and legal (= UPDATED in legal.js). */
 export const TOOLS_UPDATED = '2026-12-26'
 export const LEGAL_UPDATED = '2026-12-26'
+export const GUIDES_UPDATED = '2026-12-26'
 
 export const ROBOTS_CACHE = 'public, max-age=3600, s-maxage=86400'
 export const SITEMAP_CACHE = 'public, max-age=300, s-maxage=3600'
@@ -42,13 +43,14 @@ export function sitemapXml(urls: SitemapUrl[]): string {
   return ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', ...items, '</urlset>', ''].join('\n')
 }
 
-/** Home (lastmod = newest entry), tools, legal pages, then every public entry. */
+/** Home (lastmod = newest entry), tools, guides, legal pages, then every public entry. */
 export function sitemapUrls(entries: { slug: string; updatedAt: string }[]): SitemapUrl[] {
   const newest = entries.reduce((max, e) => (e.updatedAt > max ? e.updatedAt : max), TOOLS_UPDATED)
   return [
     { path: '/', lastmod: newest },
     { path: '/tools', lastmod: TOOLS_UPDATED },
     ...TOOL_IDS.map((id) => ({ path: `/tools/${id}`, lastmod: TOOLS_UPDATED })),
+    { path: '/guides', lastmod: GUIDES_UPDATED },
     { path: '/privacy', lastmod: LEGAL_UPDATED },
     { path: '/terms', lastmod: LEGAL_UPDATED },
     ...entries.map((e) => ({ path: `/entry/${encodeURIComponent(e.slug)}`, lastmod: e.updatedAt })),

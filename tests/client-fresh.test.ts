@@ -43,8 +43,7 @@ describe('client: fresh reads after an admin change', () => {
 
   it('after create / update / delete, public reads bypass browser + edge caches for the window', async () => {
     const { calls } = installStubs()
-    const { api, adminToken, FRESH_WINDOW_MS } = await freshApi()
-    adminToken.set('tok-123')
+    const { api, FRESH_WINDOW_MS } = await freshApi()
     for (const mutate of [() => api.create({}), () => api.update('a', {}), () => api.trash('a'), () => api.transition('a', 'published')]) {
       vi.setSystemTime(new Date('2026-12-23T10:00:00Z'))
       calls.length = 0
@@ -53,7 +52,7 @@ describe('client: fresh reads after an admin change', () => {
       await api.meta()
       expect(calls[1].init.cache).toBe('reload') // skips max-age=60 and stores the fresh copy
       expect(calls[1].init.headers['X-KB-Fresh']).toBe('1')
-      expect(calls[1].init.headers.Authorization).toBe('Bearer tok-123') // lets the Worker trust the header
+      expect(calls[1].init.headers).not.toHaveProperty('Authorization') // the session cookie proves who asks
     }
     vi.setSystemTime(Date.now() + FRESH_WINDOW_MS + 1000)
     await api.list({})

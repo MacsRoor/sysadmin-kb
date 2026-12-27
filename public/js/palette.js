@@ -14,6 +14,7 @@ const COMMANDS = [
   { title: 'Декодер TLS-сертифіката (PEM)', hint: 'інструмент', href: '/tools/x509', keys: 'tls ssl x509 pem сертифікат certificate openssl san fingerprint' },
   { title: 'Адмінка: новий запис', hint: 'g a', href: '/admin/new', keys: 'admin адмін новий створити', adminOnly: true },
   { title: 'Головна', hint: 'g h', href: '/', keys: 'home головна база' },
+  { title: 'Довідники', hint: 'сторінка', href: '/guides', keys: 'довідники довідка допомога інструкція help guide docs ролі права runbook markdown' },
   { title: 'Політика конфіденційності', hint: 'сторінка', href: '/privacy', keys: 'privacy конфіденційність приватність cookie дані' },
   { title: 'Умови використання', hint: 'сторінка', href: '/terms', keys: 'terms умови відповідальність ліцензія disclaimer' },
 ]
@@ -24,6 +25,12 @@ let list
 let items = []
 let selected = 0
 let searchId = 0
+/**
+ * The results on screen don't belong to the typed text yet (debounce running or request in flight). An Enter pressed
+ * meanwhile is queued and applied to the fresh results — never to the stale first item.
+ */
+let stale = false
+let enterQueued = false
 let goTo = (href) => { location.href = href }
 
 /** `notice` is an informational line above the results (too-short query, offline, …). */
@@ -46,25 +53,44 @@ function matchCommands(text) {
   return COMMANDS.filter((c) => (!c.adminOnly || isAdmin()) && (!needle || `${c.title} ${c.keys}`.toLowerCase().includes(needle)))
 }
 
-const search = debounce(async (text) => {
+/** Results for the CURRENT text are on screen: a queued Enter can act now. */
+function settle(groups, notice) {
+  render(groups, notice)
+  stale = false
+  if (enterQueued) { enterQueued = false; if (dialog?.open) choose(selected) } // closed meanwhile: nothing to open
+}
+
+const runSearch = debounce(async (text) => {
   const id = ++searchId
   const commands = { title: 'Команди', items: matchCommands(text) }
-  if (!text.trim()) { render([commands]); return }
+  if (!text.trim()) { settle([commands]); return }
   // One-character queries are dropped by the server anyway: don't spend a Worker request on them.
-  if (!hasSearchableTerm(text)) { render([commands], `Введіть щонайменше ${MIN_SEARCH_TERM} символи для пошуку записів`); return }
+  if (!hasSearchableTerm(text)) { settle([commands], `Введіть щонайменше ${MIN_SEARCH_TERM} символи для пошуку записів`); return }
   try {
     const result = await api.list({ q: text, limit: 8 })
     if (id !== searchId) return   // a newer query is in flight; drop this stale response
     const entries = result.data.map((e) => ({ title: e.title, hint: [KIND_LABEL[e.kind], e.severity === 'info' ? '' : SEVERITY_LABEL[e.severity]].filter(Boolean).join(' · '), href: `/entry/${e.slug}` }))
     // Last resort: open the library filtered by this query (the header search is the only search UI).
     const all = { title: `Показати всі результати для «${text.trim()}»`, hint: '', icon: '↵', href: `/?q=${encodeURIComponent(text.trim())}` }
-    render([{ title: 'Записи', items: entries }, { title: 'Пошук', items: [all] }, commands])
+    settle([{ title: 'Записи', items: entries }, { title: 'Пошук', items: [all] }, commands])
   } catch (error) {
     if (id !== searchId) return
     const offline = error?.status === 0 || (typeof navigator !== 'undefined' && navigator.onLine === false)
-    render([commands], offline ? 'Немає з’єднання з сервером. Пошук записів недоступний, команди працюють.' : `Не вдалося виконати пошук: ${error?.message ?? 'помилка'}`)
+    settle([commands], offline ? 'Немає з’єднання з сервером. Пошук записів недоступний, команди працюють.' : `Не вдалося виконати пошук: ${error?.message ?? 'помилка'}`)
   }
 }, 140)
+
+function search(text) {
+  stale = true
+  enterQueued = false
+  runSearch(text)
+}
+
+/** Enter: open the selected item — or, while the results are still coming, as soon as they are there. */
+export function onEnter() {
+  if (stale) { enterQueued = true; return }
+  choose(selected)
+}
 
 function choose(index) {
   const item = items[index]
@@ -100,8 +126,8 @@ export function initPalette(ctx) {
   input.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown') { event.preventDefault(); selected = Math.min(selected + 1, items.length - 1); highlightSelected() }
     else if (event.key === 'ArrowUp') { event.preventDefault(); selected = Math.max(selected - 1, 0); highlightSelected() }
-    else if (event.key === 'Enter') { event.preventDefault(); choose(selected) }
-    else if (event.key === 'Escape') { event.preventDefault(); dialog.close() }   // search inputs would only clear on Esc
+    else if (event.key === 'Enter') { event.preventDefault(); onEnter() }
+    else if (event.key === 'Escape') { event.preventDefault(); enterQueued = false; dialog.close() }   // search inputs would only clear on Esc
   })
   list.addEventListener('click', (event) => {
     const option = event.target.closest('[role="option"]')

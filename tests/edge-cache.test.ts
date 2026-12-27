@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import app from '../src/index'
 import type { Env } from '../src/types'
-import { TOKEN, createTestEnv } from './helpers'
+import { OWNER, ownerHeaders, createTestEnv } from './helpers'
 
 /** Minimal stand-in for the Workers Cache API (`caches.default`): one shared copy per URL. */
 function fakeEdge() {
@@ -22,7 +22,7 @@ async function get(env: Env, path: string, headers: Record<string, string> = {})
 
 const write = (env: Env, path: string, method: string, body?: unknown) => app.request(path, {
   method,
-  headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+  headers: { ...ownerHeaders(), 'Content-Type': 'application/json' },
   // New entries start as drafts since v0.8; these suites test the public side, so they publish on create.
   body: body === undefined ? undefined : JSON.stringify(method === 'POST' && path === '/api/admin/entries' ? { status: 'published', ...(body as object) } : body),
 }, env)
@@ -67,9 +67,10 @@ describe('edge cache stays honest after admin changes', () => {
 
     expect((await get(env, list)).data).toHaveLength(before) // visitor: edge copy (lists expire by TTL)
     expect((await get(env, list, { 'X-KB-Fresh': '1' })).data).toHaveLength(before) // anonymous header is ignored
-    expect((await get(env, list, { 'X-KB-Fresh': '1', Authorization: 'Bearer wrong-token' })).data).toHaveLength(before)
+    expect((await get(env, list, { 'X-KB-Fresh': '1', Authorization: `Bearer ${OWNER}` })).data).toHaveLength(before) // no Bearer auth
+    expect((await get(env, list, { 'X-KB-Fresh': '1', Cookie: '__Host-kb_session=wrong-cookie' })).data).toHaveLength(before)
 
-    expect((await get(env, list, { 'X-KB-Fresh': '1', Authorization: `Bearer ${TOKEN}` })).data).toHaveLength(before + 1)
+    expect((await get(env, list, { 'X-KB-Fresh': '1', ...ownerHeaders() })).data).toHaveLength(before + 1)
     expect((await get(env, list)).data).toHaveLength(before + 1) // …and the fresh copy now serves everyone
 
     await write(env, '/api/admin/entries/edge-list', 'DELETE')

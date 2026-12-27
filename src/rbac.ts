@@ -54,12 +54,13 @@ export const MATRIX: Readonly<Record<Role, readonly Permission[]>> = Object.free
 })
 
 export interface Actor {
-  /** null = break-glass APP_ACCESS_TOKEN (acts as super_admin, has no user row or session). */
-  userId: number | null
+  /** Always a signed-in user: the only credential is a D1 session (Google or break-glass login). */
+  userId: number
   role: string
-  via: 'session' | 'token'
-  sessionId: number | null
-  email: string | null
+  sessionId: number
+  email: string
+  /** Set for cookie sessions: a 'break_glass' (recovery) one ends at expiresAt and is flagged in the UI. */
+  session?: { kind: 'standard' | 'break_glass'; expiresAt: string }
 }
 
 export interface EntryRef {
@@ -76,7 +77,7 @@ export function permissionsOf(role: unknown): readonly Permission[] {
 }
 
 const OWNED = /\.own(\.|$)/
-const owns = (actor: Actor, resource?: EntryRef) => actor.userId !== null && resource?.authorId === actor.userId
+const owns = (actor: Actor, resource?: EntryRef) => resource?.authorId === actor.userId
 
 /** The single check. Unknown role / permission → false. Ownership permissions need a resource the actor owns. */
 export function can(actor: Actor | null | undefined, permission: string, resource?: EntryRef): boolean {

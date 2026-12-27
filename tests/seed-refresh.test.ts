@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Env } from '../src/types'
 import { loadSeed, toStatements } from '../seed/build.mjs'
-import { TOKEN, call, createTestEnv } from './helpers'
+import { OWNER, call, createTestEnv } from './helpers'
 
 let env: Env
 let dispose: () => Promise<void>
@@ -38,7 +38,7 @@ describe('seed re-run refreshes content of never-edited seed entries only', () =
     const original = (await call(env, '/api/entries/tls-cert-check')).body.data
     await env.DB.prepare("UPDATE entries SET created_at = '2026-01-01T00:00:00Z' WHERE slug = 'tls-cert-check'").run() // edited later than created
     const edited = { slug: original.slug, section: original.section, kind: original.kind, severity: original.severity, title: original.title, summary: original.summary, body: 'Моя версія без змінних', tags: original.tags, steps: [] }
-    expect((await call(env, '/api/admin/entries/tls-cert-check', { method: 'PUT', body: edited, token: TOKEN })).status).toBe(200)
+    expect((await call(env, '/api/admin/entries/tls-cert-check', { method: 'PUT', body: edited, cookie: OWNER })).status).toBe(200)
     await runSeed()
     expect((await call(env, '/api/entries/tls-cert-check?fresh=1')).body.data.body).toBe('Моя версія без змінних')
   })

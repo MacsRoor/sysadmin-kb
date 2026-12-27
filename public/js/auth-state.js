@@ -1,7 +1,7 @@
 // Single source of truth for "who is the visitor and what may they do?" (the server re-checks every action).
 // CMS-only UI is marked [data-admin-only] and hidden by CSS unless <html data-admin="true"> (= cms.access);
 // "edit any entry" links use [data-edit-any-only] + <html data-edit-any="true">. Nothing flashes while checking.
-import { adminToken, api } from './api.js'
+import { api } from './api.js'
 
 let current = { ok: false, google: false, permissions: [] }
 let pending = null
@@ -22,25 +22,14 @@ function apply(identity) {
 const fromPayload = (data, kind, google) => ({
   ok: true, kind, google, email: data.email ?? null, role: data.role ?? null,
   permissions: Array.isArray(data.permissions) ? data.permissions : [],
+  session: data.session ?? null, // { kind: 'standard' | 'break_glass', expiresAt } for cookie sessions
 })
 
-/** Google cookie session first (/api/auth/status, always 200), then the token from sessionStorage. */
+/** The session cookie (Google or recovery login) is the only credential: /api/auth/status, always 200. */
 async function resolve() {
   const status = await api.authStatus()
   const google = Boolean(status.google)
-  if (status.authenticated) {
-    adminToken.set('') // a stale Bearer header would override the valid cookie
-    return fromPayload(status, 'google', google)
-  }
-  if (!adminToken.get()) return { ok: false, google }
-  try {
-    const session = await api.checkSession()
-    return fromPayload(session.data ?? {}, 'token', google)
-  } catch (error) {
-    if (error.status === 401) { adminToken.set(''); return { ok: false, google, message: 'Невірний токен.' } }
-    if (error.status === 503) return { ok: false, google, message: 'На сервері не налаштовано жодного способу входу.' }
-    throw error
-  }
+  return status.authenticated ? fromPayload(status, 'session', google) : { ok: false, google }
 }
 
 /** "May open the CMS" — not merely "signed in" (a viewer is signed in but has no CMS). */
@@ -48,14 +37,15 @@ export const isAdmin = () => hasPermission(current, 'cms.access')
 export const can = (permission) => hasPermission(current, permission)
 export const getIdentity = () => current
 
-/** Cached check; `force` re-asks the server (e.g. right after a token was entered). Never rejects. */
+/** Cached check; `force` re-asks the server (e.g. right after signing in). Never rejects. */
 export function checkAuth({ force = false } = {}) {
   if (!pending || force) {
     pending = resolve()
       .then(apply)
-      .catch(() => {
+      .catch((error) => {
         pending = null // network trouble: stay logged-out in the UI, retry on next call
-        return apply({ ok: false, google: current.google, message: 'Не вдалося перевірити вхід. Спробуйте ще раз.' })
+        const offline = error?.status === 0 || (typeof navigator !== 'undefined' && navigator.onLine === false)
+        return apply({ ok: false, google: current.google, offline, message: 'Не вдалося перевірити вхід. Спробуйте ще раз.' })
       })
   }
   return pending
@@ -63,7 +53,6 @@ export function checkAuth({ force = false } = {}) {
 
 /** Immediately hides admin UI (called after "Вийти" or when the server says the session is gone). */
 export function setLoggedOut() {
-  adminToken.set('')
   const identity = apply({ ok: false, google: current.google })
   pending = Promise.resolve(identity)
   return identity

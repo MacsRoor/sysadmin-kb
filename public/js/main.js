@@ -7,7 +7,9 @@ import { initPalette, openPalette } from './palette.js'
 import { renderAdmin } from './views/admin.js'
 import { renderEntry } from './views/entry.js'
 import { renderHome } from './views/home.js'
+import { renderGuides } from './views/guides.js'
 import { renderLegal } from './views/legal.js'
+import { renderNotFound } from './views/not-found.js'
 import { TOOL_TABS, renderTools } from './views/tools.js'
 import { initOffline, isOfflineError, offlineNoticeHtml } from './offline.js'
 import { legacyHashUrl, matchRoute, normalizePath, shouldIntercept } from './router.js'
@@ -25,12 +27,28 @@ function navigate(url, { replace = false, force = false } = {}) {
   const target = new URL(url, location.origin)
   const next = `${target.pathname}${target.search}`
   if (next === currentUrl() && !replace && !force) return
+  if (!mayLeave()) return
   if (force) renderedUrl = null
   history[replace ? 'replaceState' : 'pushState'](null, '', next)
-  onLocationChange()
+  onLocationChange({ approved: true }) // already asked: don't prompt twice
+}
+
+/**
+ * A view with unsaved work (the CMS editor) registers a guard: in-app navigation, Back/Forward and the palette all
+ * ask it first. The guard returns true to allow leaving.
+ */
+let leaveGuard = null
+const mayLeave = () => !leaveGuard || leaveGuard()
+
+/** A view rewrote its own URL (filters): the page shown IS this URL now, so a link back to it must re-render. */
+function replaceUrl(url) {
+  history.replaceState(null, '', url)
+  renderedUrl = currentUrl()
 }
 
 export const ctx = {
+  setLeaveGuard(guard) { leaveGuard = guard },
+  replaceUrl,
   meta(fresh = false) {
     if (!metaPromise || fresh) metaPromise = api.meta({ fresh }).catch((error) => { metaPromise = null; throw error })
     return metaPromise
@@ -44,6 +62,7 @@ const VIEWS = {
   entry: (p, q) => renderEntry(main, p[0], q, ctx),
   tools: (p) => renderTools(main, p[0] ?? 'chmod'),
   legal: (p) => renderLegal(main, p[0]),
+  guides: () => renderGuides(main),
   admin: (p, q) => renderAdmin(main, { mode: p[0] ?? p[1] ?? 'list', slug: p[2], query: q }, ctx),
 }
 
@@ -52,7 +71,7 @@ function parseLocation() {
 }
 
 function markNav(path, query) {
-  const section = path === '/' && query.get('kind') === 'runbook' ? 'runbooks' : path.startsWith('/tools') ? 'tools' : path.startsWith('/admin') ? 'admin' : path === '/' ? 'home' : ''
+  const section = path === '/' && query.get('kind') === 'runbook' ? 'runbooks' : path.startsWith('/tools') ? 'tools' : path.startsWith('/admin') ? 'admin' : path === '/guides' ? 'guides' : path === '/' ? 'home' : ''
   $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === section))
   $$('.side-list a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === currentUrl()))
 }
@@ -74,9 +93,10 @@ function upgradeUrl() {
 }
 
 /** popstate / hashchange / navigate: re-render only when the page URL really changed (#main is just a scroll). */
-function onLocationChange() {
+function onLocationChange({ approved = false } = {}) {
   upgradeUrl()
   if (currentUrl() === renderedUrl) return
+  if (!approved && !mayLeave()) { history.pushState(null, '', renderedUrl); return } // Back/Forward cancelled: stay put
   // SEO tags the Worker put into <head> (canonical, Open Graph, JSON-LD, noindex) describe only the page it served.
   $$('link[rel="canonical"], meta[property^="og:"], meta[name="robots"], script[type="application/ld+json"]').forEach((el) => el.remove())
   route()
@@ -116,6 +136,7 @@ function initMenu() {
 async function route() {
   if (typeof cleanup === 'function') cleanup()
   cleanup = null
+  leaveGuard = null // the guard belongs to the page being left
   routeController?.abort()
   routeController = new AbortController()
   const { signal } = routeController
@@ -128,7 +149,7 @@ async function route() {
   markNav(path, query)
   const found = matchRoute(path)
   if (!found) {
-    main.innerHTML = '<div class="empty"><b>404</b>Такої сторінки немає. <a href="/">На головну</a></div>'
+    cleanup = renderNotFound(main, { path }) // noindex too: the Worker 404s real misses itself, this covers the SPA
     return
   }
   try {

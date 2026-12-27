@@ -5,8 +5,6 @@ export interface RateLimiter {
 
 export interface Env {
   DB: D1Database
-  /** Secret: admin token (wrangler secret put APP_ACCESS_TOKEN). */
-  APP_ACCESS_TOKEN?: string
   /** Secrets for "Sign in with Google" (all optional; login is enabled only when all are set). */
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
@@ -14,6 +12,11 @@ export interface Env {
   SESSION_SECRET?: string
   /** Owner bootstrap: these Google emails become super_admin only while no active super_admin exists. */
   ALLOWED_ADMIN_EMAIL?: string
+  /**
+   * Optional secret: SHA-256 hex of the break-glass recovery token. Unset/empty/malformed → the recovery login does
+   * not exist (POST /api/auth/recovery answers 404). The token itself is never stored anywhere.
+   */
+  BREAK_GLASS_TOKEN_HASH?: string
   ASSETS?: Fetcher
   PUBLIC_RATE_LIMIT?: RateLimiter
   ADMIN_RATE_LIMIT?: RateLimiter

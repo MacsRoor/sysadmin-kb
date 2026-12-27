@@ -65,8 +65,20 @@ export const listQuerySchema = z.object({
 
 export type ListQuery = z.infer<typeof listQuerySchema>
 
+/** C0 control characters and DEL. One-line fields reject all of them; multi-line ones allow \n (and \r\n, \t). */
+const CONTROL_ONE_LINE = /[\u0000-\u001f\u007f]/
+const CONTROL_MULTI_LINE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
+const textRule = (label: string, multiLine = false) => ({
+  check: (value: string) => !(multiLine ? CONTROL_MULTI_LINE : CONTROL_ONE_LINE).test(value),
+  message: `${label}: недопустимі керівні символи`,
+})
+const titleRule = textRule('Заголовок')
+const summaryRule = textRule('Короткий опис', true)
+const tagRule = textRule('Тег')
+const stepTitleRule = textRule('Назва кроку')
+
 const stepSchema = z.strictObject({
-  title: z.string().trim().min(1, 'Назва кроку не може бути порожньою').max(200, 'Назва кроку: не більше 200 символів'),
+  title: z.string().trim().min(1, 'Назва кроку не може бути порожньою').max(200, 'Назва кроку: не більше 200 символів').refine(stepTitleRule.check, stepTitleRule.message),
   details: z.string().trim().max(2000, 'Пояснення кроку: не більше 2000 символів').default(''),
   command: z.string().trim().max(4000, 'Команда кроку: не більше 4000 символів').default(''),
 }, { error: (issue) => (issue.code === 'unrecognized_keys' ? `Невідоме поле кроку: ${issue.keys.join(', ')}` : undefined) })
@@ -81,11 +93,11 @@ const entryShape = {
   section: slug,
   kind,
   severity: severity.default('info'),
-  title: z.string({ error: 'Вкажіть заголовок' }).trim().min(3, 'Заголовок: мінімум 3 символи').max(160, 'Заголовок: не більше 160 символів'),
-  summary: z.string().trim().max(400, 'Короткий опис: не більше 400 символів').default(''),
+  title: z.string({ error: 'Вкажіть заголовок' }).trim().min(3, 'Заголовок: мінімум 3 символи').max(160, 'Заголовок: не більше 160 символів').refine(titleRule.check, titleRule.message),
+  summary: z.string().trim().max(400, 'Короткий опис: не більше 400 символів').refine(summaryRule.check, summaryRule.message).default(''),
   body: z.string().max(50_000, 'Текст: не більше 50 000 символів').default(''),
   tags: z
-    .array(z.string().max(32, 'Тег: не більше 32 символів'))
+    .array(z.string().max(32, 'Тег: не більше 32 символів').refine(tagRule.check, tagRule.message))
     .max(12, 'Не більше 12 тегів')
     .default([])
     .transform((tags) => [...new Set(tags.map(normalizeTag).filter(Boolean))]),
@@ -132,6 +144,15 @@ export const inviteSchema = z.strictObject({
   role,
   displayName: z.string().trim().max(80, 'Імʼя: не більше 80 символів').default(''),
 }, { error: strictError('Очікується {"email", "role"}') })
+
+/**
+ * Break-glass login body. Only the shape is checked here; every content mismatch (wrong email, wrong token) gets the
+ * same generic 401 from the route. The token is ≥ 32 bytes of randomness, so anything shorter can't be one.
+ */
+export const recoverySchema = z.strictObject({
+  email: z.email({ error: 'Некоректний запит' }).max(254, 'Некоректний запит').transform((e) => e.toLowerCase()),
+  token: z.string({ error: 'Некоректний запит' }).min(32, 'Некоректний запит').max(512, 'Некоректний запит'),
+}, { error: strictError('Очікується {"email", "token"}') })
 
 export const roleChangeSchema = z.strictObject({ role }, { error: strictError('Очікується {"role": "<роль>"}') })
 

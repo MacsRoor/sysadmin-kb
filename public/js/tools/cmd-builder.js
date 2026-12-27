@@ -64,6 +64,9 @@ export function buildTar(s) {
   explain.push(['-f', 'шлях до файлу архіву'])
   const parts = ['tar', `-${letters}f`, quotePath(s.archive)]
   if (comp.length > 1) parts.splice(1, 0, comp)
+  // GNU tar reads "host:path" as a REMOTE archive (rsh/ssh). A local name with ":" (e.g. a timestamp) needs this.
+  const colon = s.archive.includes(':')
+  if (colon) { parts.splice(1, 0, '--force-local'); explain.push(['--force-local', 'ім’я архіву з «:» — локальний файл, а не host:шлях']) }
   if (s.mode === 'create') {
     for (const pattern of splitList(s.excludes)) parts.push(`--exclude=${shellQuote(pattern)}`)
     if (splitList(s.excludes).length) explain.push(['--exclude', 'не додавати файли за шаблоном'])
@@ -72,7 +75,10 @@ export function buildTar(s) {
   }
   if (s.directory) { parts.push('-C', quotePath(s.directory)); explain.push(['-C', s.mode === 'create' ? 'перейти в каталог перед архівуванням (у архіві будуть відносні шляхи)' : 'куди розпакувати']) }
   if (s.mode === 'create') parts.push(quotePath(s.source))
-  const warnings = s.mode === 'extract' && !s.directory ? ['Без -C архів розпакується в поточний каталог.'] : []
+  const warnings = [
+    ...(s.mode === 'extract' && !s.directory ? ['Без -C архів розпакується в поточний каталог.'] : []),
+    ...(colon ? ['В імені архіву є «:»: GNU tar без --force-local вважав би його віддаленим (host:шлях). BSD tar (macOS) цього прапорця не знає — там перейменуйте архів.'] : []),
+  ]
   return result(errors, parts, explain, warnings)
 }
 

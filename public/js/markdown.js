@@ -1,11 +1,44 @@
 // Minimal, XSS-safe Markdown: headings, paragraphs, lists, quotes (callouts), fenced code
-// (highlighted, with copy button), inline code, bold, italics and http(s) links.
+// (highlighted, with copy button), inline code, bold, italics and links (allow-listed schemes only).
 import { esc } from './dom.js'
 import { highlight } from './highlight.js'
 import { defaultsOf, entryVars, hasVars, substitute } from './template-vars.js'
 
 /** Code with `{{var}}` placeholders keeps its template (escaped) for the live substitution panel. */
 const tplAttr = (code) => (hasVars(code) ? ` data-tpl="${esc(code)}"` : '')
+
+/**
+ * Characters a link target may contain: no whitespace / control chars (incl. the \u0000 code-span placeholders —
+ * a code span inside `(…)` must never be expanded INSIDE an attribute), no quotes, angle brackets, backslashes
+ * (`/\\host` = `//host`) or backticks. Applied to the already-escaped text.
+ */
+const URL_CHARS = '[^\\s)\\u0000-\\u001f\\u007f"\'<>\\\\`]+'
+const LINK_RE = new RegExp(`\\[([^\\]]+)\\]\\((${URL_CHARS})\\)`, 'g')
+/** Allow-list: http(s) with a host, mailto, same-site paths (not `//host`) and in-page anchors. Nothing else. */
+const SAFE_URL_RE = /^(?:https?:\/\/[^/?#\s]+|mailto:[^\s]+|\/(?![/\\])|#)/i
+
+export const isSafeUrl = (url) => SAFE_URL_RE.test(url) && new RegExp(`^${URL_CHARS}$`).test(url)
+
+/** Quotes / angle brackets arrive here already escaped as entities: still not allowed in a link target. */
+const ESCAPED_FORBIDDEN = /&(?:quot|#39|#x27|lt|gt);/i
+
+function link(_, label, url) {
+  // Blocked scheme (javascript:, data:, …) or forbidden characters: stays plain (escaped) text, never an <a>.
+  if (!SAFE_URL_RE.test(url) || ESCAPED_FORBIDDEN.test(url)) return _
+  const external = /^https?:/i.test(url)
+  return `<a href="${url}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${label}</a>`
+}
+
+/**
+ * Links the renderer will NOT turn into <a> (for the editor's warning): unsafe scheme or forbidden characters.
+ * Fenced code is ignored (it is never linked).
+ */
+export function unsafeLinks(markdown) {
+  const text = String(markdown ?? '').replace(/```[\s\S]*?(```|$)/g, '')
+  return [...text.matchAll(/\[([^\]\n]+)\]\(([^)\n]*)\)?/g)]
+    .map((m) => m[2].trim())
+    .filter((url) => !isSafeUrl(url))
+}
 
 function inline(text, defaults = {}) {
   const codes = []
@@ -17,7 +50,7 @@ function inline(text, defaults = {}) {
   html = html
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(LINK_RE, link)
   return html.replace(/\u0000(\d+)\u0000/g, (_, i) => {
     const code = codes[Number(i)]
     return `<code${tplAttr(code)}>${esc(substitute(code, {}, defaults))}</code>`

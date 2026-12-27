@@ -5,17 +5,13 @@ import { confirmTwice, fmtDate, resetConfirm, setBusy } from './admin-ui.js'
 
 const row = (s) => `<li data-id="${s.id}" class="${s.current ? 'current' : ''}">
   <div class="user-main">
-    <strong>${esc(s.userAgent || 'невідомий пристрій')}</strong>${s.current ? ' <span class="chip">цей пристрій</span>' : ''}
+    <strong>${esc(s.userAgent || 'невідомий пристрій')}</strong>${s.current ? ' <span class="chip">цей пристрій</span>' : ''}${s.kind === 'break_glass' ? ' <span class="chip bg-chip">аварійна · 30 хв</span>' : ''}
     <span class="slug">вхід: ${fmtDate(s.createdAt)} · активність: ${fmtDate(s.lastSeenAt)} · діє до ${fmtDate(s.expiresAt)}</span>
   </div>
   <div class="user-actions">${s.current ? '' : '<button class="btn small danger" data-act="end">завершити</button>'}</div>
 </li>`
 
 export async function renderSessions(host, ctx, identity, { onSignedOut } = {}) {
-  if (identity.kind === 'token') {
-    host.innerHTML = '<section class="panel"><p>Ви увійшли аварійним токеном: у нього немає серверних сесій. Він діє, доки відкрита ця вкладка.</p></section>'
-    return null
-  }
   host.innerHTML = `<div class="admin-subhead"><p class="muted">Сесія завершується через 24 год без активності або через 7 днів після входу.</p>
       <button class="btn danger" id="end-others" hidden>завершити всі інші</button></div>
     <ul class="user-list" id="session-list" aria-live="polite"><li class="muted">Завантажую…</li></ul>`

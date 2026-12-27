@@ -4,7 +4,6 @@
 import { store } from './dom.js'
 import { clearApiCache, reportNetwork } from './offline.js'
 
-const TOKEN_KEY = 'kb.admin.token'
 const CHANGED_KEY = 'kb.content-changed-at'
 /** Public GETs are cached `max-age=60, stale-while-revalidate=600` (+ 120 s at the edge): cover all of it. */
 export const FRESH_WINDOW_MS = 11 * 60 * 1000
@@ -28,11 +27,6 @@ export class ApiError extends Error {
   }
 }
 
-export const adminToken = {
-  get: () => store.get(TOKEN_KEY, '', sessionStorage),
-  set: (token) => store.set(TOKEN_KEY, token || null, sessionStorage),
-}
-
 async function request(path, { method = 'GET', body, admin = false, fresh = false } = {}) {
   const headers = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -40,8 +34,7 @@ async function request(path, { method = 'GET', body, admin = false, fresh = fals
   // and ask the Worker to skip its edge copy (honoured for admins only).
   const refresh = !admin && method === 'GET' && contentRecentlyChanged()
   if (refresh) headers[FRESH_HEADER] = '1'
-  // Token login sends a Bearer header; Google login relies on the HttpOnly session cookie (sent automatically).
-  if ((admin || refresh) && adminToken.get()) headers.Authorization = `Bearer ${adminToken.get()}`
+  // Auth is the HttpOnly session cookie only (sent automatically to our own origin); never a header or a URL token.
   let response
   try {
     response = await fetch(path, {
@@ -85,10 +78,10 @@ export const api = {
   meta: (opts = {}) => request('/api/meta', opts).then((r) => r.data),
   list: (params, opts = {}) => request(`/api/entries${query(params)}`, opts),
   entry: (slug, opts = {}) => request(`/api/entries/${enc(slug)}`, opts).then((r) => r.data),
-  checkSession: () => request('/api/admin/session', { admin: true }),
   me: () => request('/api/auth/me', { fresh: true }).then((r) => r.data),
   authStatus: () => request('/api/auth/status', { fresh: true }).then((r) => r.data),
   logout: () => request('/api/auth/logout', { method: 'POST', fresh: true }),
+  recover: (body) => request('/api/auth/recovery', { method: 'POST', body, fresh: true }),
   // CMS entries (drafts are only ever served here, never by the public routes above)
   cmsList: (params) => request(`/api/admin/entries${query(params)}`, { admin: true }),
   cmsEntry: (slug) => request(`/api/admin/entries/${enc(slug)}`, { admin: true }).then((r) => r.data),

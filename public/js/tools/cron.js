@@ -49,7 +49,9 @@ function parseField(text, field) {
     let start = field.min
     let end = field.max
     if (range !== '*') {
-      const [a, b] = range.split('-')
+      const bounds = range.split('-')
+      if (bounds.length > 2 || bounds.some((x) => x === '')) throw new Error(`Поле «${field.name}»: некоректний діапазон «${range}» (формат: початок-кінець)`)
+      const [a, b] = bounds
       start = toNumber(a, field)
       end = b === undefined ? (stepText === undefined ? start : field.max) : toNumber(b, field)
       if (end < start) throw new Error(`Поле «${field.name}»: діапазон ${a}-${b} перевернутий`)

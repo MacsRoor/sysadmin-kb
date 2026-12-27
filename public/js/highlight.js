@@ -16,9 +16,10 @@ const RULES = {
   ],
   config: [
     ['com', /(?:#|;|\/\/).*$/m],
-    ['sec', /^\s*\[[^\]\n]+\]/m],
+    // [ \t]* (not \s*): \s would run across newlines and make every line rescan the rest — O(n²) on blank lines.
+    ['sec', /^[ \t]*\[[^\]\n]+\]/m],
     ['str', /"(?:\\.|[^"\\])*"|'[^']*'/],
-    ['key', /^\s*[\w.@/-]+(?=\s*(?:=|:(?!\/)))/m],
+    ['key', /^[ \t]*[\w.@/-]+(?=[ \t]*(?:=|:(?!\/)))/m],
     ['var', /\$\{[^}]+\}|\$[A-Za-z_][\w]*|\{\{[^}]+\}\}/],
     ['kw', /\b(?:true|false|yes|no|on|off|accept|drop|reject|policy|table|chain|set|type|hook|priority|define|server|location|listen|upstream|proxy_pass|include|null)\b/],
     ['num', /\b\d+(?:\.\d+)*(?:\/\d+)?[smhdkKMG%]?\b/],

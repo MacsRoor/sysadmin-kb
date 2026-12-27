@@ -27,6 +27,9 @@ function classify(ip) {
   if (inRange('127.0.0.0/8')) return 'Loopback'
   if (inRange('169.254.0.0/16')) return 'Link-local'
   if (inRange('224.0.0.0/4')) return 'Multicast'
+  if (inRange('255.255.255.255/32')) return 'Broadcast (обмежений)'
+  if (inRange('240.0.0.0/4')) return 'Зарезервована (Class E, RFC 1112)'
+  if (inRange('0.0.0.0/8')) return 'Ця мережа (RFC 1122)'
   return 'Публічна'
 }
 

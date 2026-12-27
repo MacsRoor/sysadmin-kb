@@ -6,7 +6,7 @@ import { renderEntryPage } from '../src/routes/pages'
 import { LEGAL_UPDATED, escapeXml } from '../src/routes/seo'
 import { SITE_ORIGIN, VERSION, WORKER_PAGES } from '../src/site'
 import type { Env } from '../src/types'
-import { TOKEN, createTestEnv } from './helpers'
+import { OWNER, ownerHeaders, createTestEnv } from './helpers'
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const TEMPLATE = read('public/index.html')
@@ -56,7 +56,7 @@ const attr = (html: string, re: RegExp) => html.match(re)?.[1]
 
 const write = (env: Env, path: string, method: string, body?: unknown) => app.request(`${SITE_ORIGIN}${path}`, {
   method,
-  headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+  headers: { ...ownerHeaders(), 'Content-Type': 'application/json' },
   // New entries start as drafts since v0.8; these suites test the public side, so they publish on create.
   body: body === undefined ? undefined : JSON.stringify(method === 'POST' && path === '/api/admin/entries' ? { status: 'published', ...(body as object) } : body),
 }, env)

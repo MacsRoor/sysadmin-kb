@@ -7,7 +7,7 @@ import { describeCron } from '../public/js/tools/cron.js'
 import { hasSearchableTerm } from '../public/js/dom.js'
 // @ts-expect-error plain JS module without types
 import { sanitizeFilters } from '../public/js/views/home.js'
-import { TOKEN, call, createTestEnv } from './helpers'
+import { OWNER, call, createTestEnv } from './helpers'
 
 let env: Env
 let dispose: () => Promise<void>
@@ -45,13 +45,17 @@ describe('slug length is checked before D1', () => {
     expect((await call(env, '/api/entries/ssh-hardening')).status).toBe(200)
   })
 
-  it('admin PUT/DELETE with an oversized slug return 404 without reading D1', async () => {
-    const { env: noDb, prepare } = envWithoutDb()
+  it('admin PUT/DELETE with an oversized slug return 404 without touching entries (only the session lookup runs)', async () => {
+    const queries: string[] = []
+    const real = env.DB
+    const spyDb = { prepare: (sql: string) => { queries.push(sql); return real.prepare(sql) }, batch: real.batch.bind(real) } as unknown as D1Database
+    const spied = { ...env, DB: spyDb }
     const long = 'a'.repeat(MAX_SLUG_LENGTH + 1)
-    expect((await call(noDb, `/api/admin/entries/${long}`, { method: 'DELETE', token: TOKEN })).status).toBe(404)
+    expect((await call(spied, `/api/admin/entries/${long}`, { method: 'DELETE', cookie: OWNER })).status).toBe(404)
     const body = { slug: 'ok-slug', section: 'linux', kind: 'article', title: 'Заголовок' }
-    expect((await call(noDb, `/api/admin/entries/${long}`, { method: 'PUT', body, token: TOKEN })).status).toBe(404)
-    expect(prepare).not.toHaveBeenCalled()
+    expect((await call(spied, `/api/admin/entries/${long}`, { method: 'PUT', body, cookie: OWNER })).status).toBe(404)
+    expect(queries.length).toBeGreaterThan(0) // the session was checked…
+    expect(queries.filter((sql) => /\bentries\b/.test(sql) && !/\bsessions\b/.test(sql))).toEqual([]) // …entries never
   })
 })
 
@@ -79,7 +83,7 @@ describe('Ukrainian validation messages', () => {
   })
 
   it('entry validation errors are in Ukrainian', async () => {
-    const post = (body: unknown) => call(env, '/api/admin/entries', { method: 'POST', body, token: TOKEN })
+    const post = (body: unknown) => call(env, '/api/admin/entries', { method: 'POST', body, cookie: OWNER })
     expect((await post({ slug: 'x', section: 'linux', kind: 'article', title: 'Тест' })).body.error).toBe('slug: Мінімум 2 символи')
     expect((await post({ slug: 'ok-slug', section: 'linux', kind: 'article', title: 'ab' })).body.error).toBe('title: Заголовок: мінімум 3 символи')
     expect((await post({ slug: 'ok-slug', section: 'linux', kind: 'runbook', title: 'Тест' })).body.error).toBe('steps: Runbook має містити хоча б один крок')

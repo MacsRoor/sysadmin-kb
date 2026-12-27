@@ -3,7 +3,7 @@ import {
   type Actor, type EntryRef, ForbiddenError, MATRIX, PERMISSIONS, ROLES, allowedActions, assertCan, can, canOnEntry, canTransition, permissionsOf,
 } from '../src/rbac'
 
-const actor = (role: string, userId: number | null = 1): Actor => ({ userId, role, via: 'session', sessionId: 1, email: null })
+const actor = (role: string, userId = 1): Actor => ({ userId, role, sessionId: 1, email: 'qa@example.test' })
 const entry = (status: EntryRef['status'], authorId: number | null = 1, deletedAt: string | null = null): EntryRef => ({ status, authorId, deletedAt })
 
 describe('RBAC matrix: deny by default', () => {
@@ -48,7 +48,7 @@ describe('ownership (BOLA at the policy level)', () => {
     expect(canOnEntry(actor('author', 1), 'edit', entry('draft', 1))).toBe(true)
     expect(canOnEntry(actor('author', 1), 'edit', entry('draft', 2))).toBe(false)
     expect(canOnEntry(actor('author', 1), 'edit', entry('draft', null))).toBe(false)
-    expect(canOnEntry(actor('author', null), 'edit', entry('draft', null))).toBe(false) // null never "owns" null
+    expect(canOnEntry(actor('author', 1), 'edit', entry('draft', null))).toBe(false) // an authorless entry is nobody's own
     expect(canOnEntry(actor('author', 1), 'read', entry('draft', 2))).toBe(false)
     expect(canOnEntry(actor('author', 1), 'read', entry('published', 2))).toBe(true) // public anyway
     expect(canOnEntry(actor('viewer', 1), 'read', entry('published', 1))).toBe(false) // no CMS at all

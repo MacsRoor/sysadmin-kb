@@ -4,7 +4,7 @@ import { SESSION_COOKIE } from '../src/auth/session'
 import { hashToken } from '../src/db/sessions'
 import app from '../src/index'
 import type { Env } from '../src/types'
-import { ORIGIN, TOKEN, createTestEnv, signIn } from './helpers'
+import { ORIGIN, createTestEnv, signIn } from './helpers'
 
 const CLIENT_ID = 'cid.apps.googleusercontent.com'
 let base: Env
@@ -12,7 +12,9 @@ let env: Env
 let dispose: () => Promise<void>
 
 beforeAll(async () => {
-  ({ env: base, dispose } = await createTestEnv())
+  const created = await createTestEnv({ owner: false })
+  dispose = created.dispose
+  base = { ...created.env, GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined } // nothing configured
   env = { ...base, GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: 'csecret', ALLOWED_ADMIN_EMAIL: ' Admin@Example.com , owner2@example.com ' }
 }, 60_000)
 afterAll(async () => dispose?.())
@@ -253,7 +255,7 @@ describe('session usage', () => {
   it('GET /api/auth/me reports identity, or 401 with the google flag', async () => {
     const editor = await signIn(env, 'editor')
     const me = await get('/api/auth/me', editor.cookie)
-    expect(await me.json()).toMatchObject({ success: true, data: { authenticated: true, email: editor.email, role: 'editor', via: 'session' } })
+    expect(await me.json()).toMatchObject({ success: true, data: { authenticated: true, email: editor.email, role: 'editor' } })
     expect(me.headers.get('cache-control')).toBe('private, no-store')
     const anon = await get('/api/auth/me')
     expect(anon.status).toBe(401)
@@ -271,13 +273,12 @@ describe('session usage', () => {
     expect(authed.headers.get('cache-control')).toBe('private, no-store')
   })
 
-  it('the Bearer token still works (break-glass super_admin); a wrong Bearer never falls back to the cookie', async () => {
+  it('the identity payload carries no credential details (no `via`, no token)', async () => {
     const editor = await signIn(env, 'editor')
-    expect((await get('/api/admin/session', editor.cookie)).status).toBe(200)
-    const viaToken = await app.request('/api/admin/session', { headers: { Authorization: `Bearer ${TOKEN}` } }, env)
-    expect(await viaToken.json()).toMatchObject({ data: { role: 'super_admin', via: 'token' } })
-    const mixed = await app.request('/api/admin/session', { headers: { Cookie: `${SESSION_COOKIE}=${editor.cookie}`, Authorization: 'Bearer nope' } }, env)
-    expect(mixed.status).toBe(401)
+    const res = await get('/api/admin/session', editor.cookie)
+    expect(res.status).toBe(200)
+    const { data } = await res.json() as { data: Record<string, unknown> }
+    expect(Object.keys(data).sort()).toEqual(['authenticated', 'email', 'google', 'permissions', 'role', 'session'])
   })
 
   it('cookie sessions can write only from the same origin (CSRF guard)', async () => {
@@ -327,8 +328,9 @@ describe('session usage', () => {
     expect(await countRows("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'auth.logout' AND actor_id = ?", user.id)).toBe(1)
   })
 
-  it('keeps returning 503 when neither APP_ACCESS_TOKEN nor Google login is configured', async () => {
-    expect((await app.request('/api/admin/session', {}, { ...base, APP_ACCESS_TOKEN: undefined })).status).toBe(503)
-    expect((await app.request('/api/admin/session', {}, { ...env, APP_ACCESS_TOKEN: undefined })).status).toBe(401)
+  it('keeps returning 503 when no login (Google / break-glass) is configured', async () => {
+    const none = { ...base, GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined }
+    expect((await app.request('/api/admin/session', {}, none)).status).toBe(503)
+    expect((await app.request('/api/admin/session', {}, env)).status).toBe(401)
   })
 })

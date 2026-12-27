@@ -46,31 +46,30 @@ describe('auth-state (admin UI visibility)', () => {
     expect(calls).toEqual(['GET /api/auth/status'])
   })
 
-  it('Google session -> admin, and a stale token is dropped so it cannot shadow the cookie', async () => {
-    env.store.set('kb.admin.token', JSON.stringify('stale'))
+  it('cookie session -> admin', async () => {
     mockApi(() => json({ success: true, data: { authenticated: true, email: 'me@gmail.com', role: 'editor', permissions: ['cms.access', 'entry.edit.any'], google: true } }))
     const { checkAuth, isAdmin } = await freshModule()
-    expect(await checkAuth()).toMatchObject({ ok: true, kind: 'google', email: 'me@gmail.com' })
+    expect(await checkAuth()).toMatchObject({ ok: true, kind: 'session', email: 'me@gmail.com' })
     expect(isAdmin()).toBe(true)
     expect((document.documentElement as unknown as { dataset: Record<string, string> }).dataset.admin).toBe('true')
-    expect(env.store.has('kb.admin.token')).toBe(false)
     expect(env.events.at(-1)?.type).toBe('kb:auth')
   })
 
-  it('valid token in sessionStorage -> admin; invalid token -> cleared and hidden', async () => {
-    env.store.set('kb.admin.token', JSON.stringify('good'))
-    mockApi((url, init) => {
-      if (url === '/api/auth/status') return json({ success: true, data: { authenticated: false, google: false } })
-      const auth = (init?.headers as Record<string, string>)?.Authorization
-      return auth === 'Bearer good' ? json({ success: true, data: { role: 'super_admin', permissions: ['cms.access', 'users.manage'] } }) : json({ success: false, error: 'no' }, 401)
-    })
+  it('a token left in sessionStorage by an older version is never sent: the cookie probe is the only check', async () => {
+    env.store.set('kb.admin.token', JSON.stringify('legacy'))
+    const seen: unknown[] = []
+    const calls = mockApi((_url, init) => { seen.push((init?.headers as Record<string, string>)?.Authorization); return json({ success: true, data: { authenticated: false, google: true } }) })
     const { checkAuth, isAdmin } = await freshModule()
-    expect(await checkAuth()).toMatchObject({ ok: true, kind: 'token', role: 'super_admin' })
-    expect(isAdmin()).toBe(true)
-    env.store.set('kb.admin.token', JSON.stringify('bad'))
-    expect(await checkAuth({ force: true })).toMatchObject({ ok: false, message: 'Невірний токен.' })
+    expect(await checkAuth()).toMatchObject({ ok: false, google: true })
     expect(isAdmin()).toBe(false)
-    expect(env.store.has('kb.admin.token')).toBe(false)
+    expect(calls).toEqual(['GET /api/auth/status'])
+    expect(seen).toEqual([undefined])
+  })
+
+  it('offline: reports `offline` (the login page then says "no network", not "Google is not configured")', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    const { checkAuth } = await freshModule()
+    expect(await checkAuth()).toMatchObject({ ok: false, offline: true })
   })
 
   it('caches the startup check and setLoggedOut hides admin UI immediately', async () => {

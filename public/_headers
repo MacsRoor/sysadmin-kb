@@ -18,3 +18,12 @@
 
 /manifest.webmanifest
   Cache-Control: public, max-age=0, must-revalidate
+
+# The CMS is never indexed and never cached (it is an app behind a login; the SW does not store it either).
+/admin
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/admin/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store

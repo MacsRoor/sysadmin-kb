@@ -2,18 +2,20 @@ import { readFileSync } from 'node:fs'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import app from '../src/index'
 import type { Env } from '../src/types'
-import { TOKEN, call, createTestEnv, entryBody, signIn } from './helpers'
+import { OWNER, call, createTestEnv, entryBody, signIn } from './helpers'
 
 const TEMPLATE = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
 const assets = { fetch: async () => new Response(TEMPLATE, { headers: { 'Content-Type': 'text/html' } }) } as unknown as Fetcher
 
 let env: Env
+let ownerId: number
 let dispose: () => Promise<void>
 type Who = { cookie: string; id: number }
 let owner: Who, editor: Who, author: Who, author2: Who, contributor: Who, viewer: Who
 
 beforeAll(async () => {
   const created = await createTestEnv()
+  ownerId = created.ownerId!
   env = { ...created.env, ASSETS: assets }
   dispose = created.dispose
   owner = await signIn(env, 'super_admin')
@@ -301,7 +303,7 @@ describe('concurrency guard (TOCTOU)', () => {
     const id = (await env.DB.prepare('SELECT id FROM entries WHERE slug = ?').bind(slug).first<{ id: number }>())!.id
     await env.DB.prepare("UPDATE entries SET status = 'published' WHERE id = ?").bind(id).run() // an editor published it meanwhile
     const input = entryInputSchema.parse(entryBody(slug, { title: 'Запізніла правка автора', tags: ['qa-toctou-new'] }))
-    const changed = await updateCmsEntry(env.DB, id, 'draft', input, { actor: { userId: author.id, role: 'author', via: 'session' }, action: 'entry.update' })
+    const changed = await updateCmsEntry(env.DB, id, 'draft', input, { actor: { userId: author.id, role: 'author' }, action: 'entry.update' })
     expect(changed).toBe(false)
     const row = await env.DB.prepare('SELECT title, (SELECT group_concat(t.name) FROM entry_tags et JOIN tags t ON t.id = et.tag_id WHERE et.entry_id = entries.id) AS tags FROM entries WHERE id = ?').bind(id).first<{ title: string; tags: string }>()
     expect(row).toEqual({ title: `Тестовий запис ${slug}`, tags: 'qa-toctou-old' })
@@ -310,12 +312,12 @@ describe('concurrency guard (TOCTOU)', () => {
   })
 })
 
-describe('token (break-glass) actor', () => {
-  it('works as super_admin and is audited with via: token', async () => {
-    const res = await call(env, '/api/admin/entries', { method: 'POST', body: entryBody('qa-token-made'), token: TOKEN })
+describe('every audited action has a real user behind it', () => {
+  it('the owner session is audited with its user id (no anonymous "token" actor any more)', async () => {
+    const res = await call(env, '/api/admin/entries', { method: 'POST', body: entryBody('qa-owner-made'), cookie: OWNER })
     expect(res.status).toBe(201)
-    const row = await env.DB.prepare("SELECT actor_id, actor_role, meta FROM audit_logs WHERE action = 'entry.create' AND target_id = 'qa-token-made'").first<{ actor_id: number | null; actor_role: string; meta: string }>()
-    expect(row).toMatchObject({ actor_id: null, actor_role: 'super_admin' })
-    expect(JSON.parse(row!.meta)).toMatchObject({ via: 'token' })
+    const row = await env.DB.prepare("SELECT actor_id, actor_role, meta FROM audit_logs WHERE action = 'entry.create' AND target_id = 'qa-owner-made'").first<{ actor_id: number | null; actor_role: string; meta: string }>()
+    expect(row).toMatchObject({ actor_id: ownerId, actor_role: 'super_admin' })
+    expect(JSON.parse(row!.meta)).not.toHaveProperty('via')
   })
 })

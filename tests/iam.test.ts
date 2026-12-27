@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import app from '../src/index'
 import type { Env } from '../src/types'
-import { TOKEN, call, createTestEnv, entryBody, signIn } from './helpers'
+import { call, createTestEnv, entryBody, signIn } from './helpers'
 
 let env: Env
 let dispose: () => Promise<void>
@@ -92,28 +92,39 @@ describe('last active super_admin guard', () => {
   let solo: { env: Env; dispose: () => Promise<void> }
   let only: Who
   beforeAll(async () => {
-    solo = await createTestEnv()
+    solo = await createTestEnv({ owner: false })
     only = await signIn(solo.env, 'super_admin', 'only@example.com')
   }, 60_000)
   afterAll(async () => solo?.dispose())
-  const asToken = (path: string, method: string, body?: unknown) => call(solo.env, path, { method, body, token: TOKEN })
+  const asOnly = (path: string, method: string, body?: unknown) => call(solo.env, path, { method, body, cookie: only.cookie })
 
-  it('cannot demote, block or anonymize the last active super_admin (even via the token)', async () => {
-    expect((await asToken(`/api/users/${only.id}/role`, 'PUT', { role: 'editor' })).status).toBe(409)
-    expect((await asToken(`/api/users/${only.id}/status`, 'PUT', { status: 'blocked' })).status).toBe(409)
-    const anon = await asToken(`/api/users/${only.id}/anonymize`, 'POST')
-    expect(anon.status).toBe(409)
-    expect(anon.body.error).toMatch(/жодного активного super_admin/)
+  it('the last owner cannot demote, block or anonymize themselves through the API', async () => {
+    expect((await asOnly(`/api/users/${only.id}/role`, 'PUT', { role: 'editor' })).status).toBe(409)
+    expect((await asOnly(`/api/users/${only.id}/status`, 'PUT', { status: 'blocked' })).status).toBe(409)
+    expect((await asOnly(`/api/users/${only.id}/anonymize`, 'POST')).status).toBe(409)
     const row = await solo.env.DB.prepare('SELECT role, status FROM users WHERE id = ?').bind(only.id).first()
     expect(row).toEqual({ role: 'super_admin', status: 'active' })
     expect((await call(solo.env, '/api/auth/me', { cookie: only.cookie })).status).toBe(200) // sessions untouched
   })
 
-  it('with a second owner, the first one can be demoted', async () => {
+  it('the guard lives in the UPDATE itself: the last active super_admin survives any direct change (race-safe)', async () => {
+    const { LastOwnerError, anonymizeUser, setUserRole, setUserStatus } = await import('../src/db/users')
+    await expect(setUserRole(solo.env.DB, only.id, 'editor')).rejects.toBeInstanceOf(LastOwnerError)
+    await expect(setUserStatus(solo.env.DB, only.id, 'blocked')).rejects.toBeInstanceOf(LastOwnerError)
+    await expect(anonymizeUser(solo.env.DB, only.id)).rejects.toBeInstanceOf(LastOwnerError)
+    const row = await solo.env.DB.prepare('SELECT role, status FROM users WHERE id = ?').bind(only.id).first()
+    expect(row).toEqual({ role: 'super_admin', status: 'active' })
+  })
+
+  it('with a second owner, either can demote the other — but never the last one standing', async () => {
     const second = await signIn(solo.env, 'editor', 'second@example.com')
-    expect((await asToken(`/api/users/${second.id}/role`, 'PUT', { role: 'super_admin' })).status).toBe(200)
-    expect((await asToken(`/api/users/${only.id}/role`, 'PUT', { role: 'editor' })).status).toBe(200)
-    expect((await asToken(`/api/users/${second.id}/status`, 'PUT', { status: 'blocked' })).status).toBe(409) // now the last one
+    expect((await asOnly(`/api/users/${second.id}/role`, 'PUT', { role: 'super_admin' })).status).toBe(200)
+    const { createSession } = await import('../src/db/sessions')
+    const relogged = await createSession(solo.env.DB, second.id, 'vitest') // a role change ends the user's sessions
+    const asSecond = (path: string, method: string, body?: unknown) => call(solo.env, path, { method, body, cookie: relogged.token })
+    expect((await asSecond(`/api/users/${only.id}/role`, 'PUT', { role: 'editor' })).status).toBe(200)
+    const { LastOwnerError, setUserStatus } = await import('../src/db/users')
+    await expect(setUserStatus(solo.env.DB, second.id, 'blocked')).rejects.toBeInstanceOf(LastOwnerError) // now the last one
   })
 })
 
@@ -122,7 +133,7 @@ describe('Anonymization', () => {
     const leaver = await signIn(env, 'author', 'leaver@example.com')
     await env.DB.prepare("UPDATE users SET display_name = 'Олена Тестова' WHERE id = ?").bind(leaver.id).run()
     await as(leaver, '/api/admin/entries', 'POST', entryBody('qa-anon-article'))
-    await call(env, '/api/admin/entries/qa-anon-article/transition', { method: 'POST', body: { to: 'published' }, token: TOKEN })
+    await as(owner, '/api/admin/entries/qa-anon-article/transition', 'POST', { to: 'published' })
     const auditBefore = (await one<{ n: number }>('SELECT COUNT(*) AS n FROM audit_logs WHERE actor_id = ?', leaver.id))!.n
     expect(auditBefore).toBeGreaterThan(0)
 

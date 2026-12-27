@@ -1,10 +1,11 @@
-// CMS shell: sign-in (Google or break-glass token), tabs by permission, routing to the tab views, sign-out.
+// CMS shell: sign-in (Google), tabs by permission, routing to the tab views, sign-out.
 // Every tab only renders what the server allows; the server re-checks every request anyway (deny by default).
-import { adminToken, api } from '../api.js'
+import { api } from '../api.js'
 import { checkAuth, hasPermission, setLoggedOut } from '../auth-state.js'
 import { GOOGLE_LABEL, isGoogleBusy, markGoogleBusy } from '../google-login.js'
 import { $, esc, toast } from '../dom.js'
 import { clearApiCache } from '../offline.js'
+import { SESSION_EXPIRED, mountBreakGlassBanner, renderRecovery } from './admin-access.js'
 import { renderAudit } from './admin-audit.js'
 import { renderEditor } from './admin-editor.js'
 import { renderEntries } from './admin-entries.js'
@@ -32,33 +33,24 @@ const TABS = [
 ]
 const TAB_OF_MODE = { list: 'list', new: 'list', edit: 'list', users: 'users', audit: 'audit', sessions: 'sessions' }
 
-function renderLogin(main, onSuccess, { message = '', google = false } = {}) {
+/** /admin sign-in: Google only. Offline it says so (instead of a misleading "not configured"). */
+function renderLogin(main, retry, { message = '', google = false, offline = false } = {}) {
+  const body = offline
+    ? `<p class="muted small-note">Немає з’єднання з мережею — вхід в адмінку працює лише онлайн.</p>
+       <div class="form-actions"><button class="btn" id="login-retry" type="button">Спробувати ще раз</button></div>`
+    : google
+      ? `<a class="btn google-btn" href="/api/auth/google">${GOOGLE_ICON}<span>${GOOGLE_LABEL}</span></a>
+         <p class="muted small-note">Лише для запрошених користувачів. Сесія діє до 7 днів (24 год без активності).</p>`
+      : '<p class="muted small-note">Вхід через Google не налаштовано на сервері.</p>'
   main.innerHTML = `<section class="panel login-panel">
     <div class="admin-head"><h1>Вхід в адмінку</h1></div>
-    <div class="login-grid">
-      <div class="form-stack">
-        <div class="side-title">Google-акаунт</div>
-        ${google
-          ? `<a class="btn google-btn" href="/api/auth/google">${GOOGLE_ICON}<span>${GOOGLE_LABEL}</span></a>
-             <p class="muted small-note">Лише для запрошених користувачів. Сесія діє до 7 днів (24 год без активності).</p>`
-          : '<p class="muted small-note">Вхід через Google не налаштовано на сервері.</p>'}
-      </div>
-      <form id="login" class="form-stack">
-        <div class="side-title">Або аварійний токен доступу</div>
-        <label class="field">Токен доступу<input id="token" type="password" autocomplete="current-password" required placeholder="Вставте токен"></label>
-        <div class="form-actions"><button class="btn primary">Увійти</button><span class="muted small-note">Токен зберігається лише до закриття вкладки.</span></div>
-      </form>
+    <div class="form-stack">
+      <div class="side-title">Google-акаунт</div>
+      ${body}
     </div>
-    <div class="error-text" role="alert">${esc(message)}</div>
+    <div class="error-text" role="alert">${offline ? '' : esc(message)}</div>
   </section>`
-  $('#login', main).addEventListener('submit', (event) => {
-    event.preventDefault()
-    const token = $('#token', main).value.trim()
-    if (!token) { $('#token', main).setAttribute('aria-invalid', 'true'); $('#token', main).focus(); return }
-    setBusy(event.submitter ?? $('#login button', main), true, 'Перевіряю…')
-    adminToken.set(token)
-    onSuccess()
-  })
+  $('#login-retry', main)?.addEventListener('click', retry)
   $('.google-btn', main)?.addEventListener('click', (event) => {
     const link = event.currentTarget
     if (isGoogleBusy(link)) { event.preventDefault(); return } // no double navigation
@@ -68,9 +60,7 @@ function renderLogin(main, onSuccess, { message = '', google = false } = {}) {
 }
 
 function shell(main, identity, active) {
-  const who = identity.kind === 'google'
-    ? `<span class="chip" title="Google-сесія">● ${esc(identity.email ?? '')}</span>`
-    : '<span class="chip" title="Аварійний вхід токеном">● токен</span>'
+  const who = `<span class="chip" title="Поточний користувач">● ${esc(identity.email ?? '')}</span>`
   const tabs = TABS.filter((t) => hasPermission(identity, t.permission))
   main.innerHTML = `<div class="admin-head"><h1>Адмінка</h1>
       <div class="form-actions">${who} ${roleBadge(identity.role)}<button class="btn" id="logout">вийти</button></div></div>
@@ -82,26 +72,28 @@ function shell(main, identity, active) {
 }
 
 export async function renderAdmin(main, { mode = 'list', slug, query } = {}, ctx) {
+  // The unlisted break-glass form: no session probe, no tabs, nothing that links to it.
+  if (mode === 'recovery') return renderRecovery(main, ctx)
   const retry = () => renderAdmin(main, { mode, slug }, ctx)
   const authError = query?.get('auth_error')
-  if (authError) history.replaceState(null, '', '/admin') // don't keep the error in the URL
+  if (authError) ctx.replaceUrl('/admin') // don't keep the error in the URL
   main.innerHTML = '<div class="skeleton"></div>'
   const identity = await checkAuth({ force: true })
   if (ctx.signal?.aborted) return null
   if (!identity.ok) {
     const message = authError ? AUTH_ERRORS[authError] ?? 'Не вдалося увійти.' : identity.message
-    return renderLogin(main, retry, { message, google: identity.google })
+    return renderLogin(main, retry, { message, google: identity.google, offline: identity.offline })
   }
 
   const signedOut = async (message) => {
     setLoggedOut() // hides «Адмінка» + «Редагувати» immediately
     await clearApiCache() // nothing seen during the admin session stays in the offline cache
     toast(message)
-    ctx.navigate('/admin', { replace: true })
+    ctx.navigate('/admin', { replace: true, force: true }) // same URL when signing out from /admin: still re-render
   }
   const onLogout = async () => {
     try {
-      if (identity.kind === 'google') await api.logout()
+      await api.logout() // ends the D1 session server-side (Google and recovery sessions alike)
     } catch (error) {
       toast(error.message, 'error')
     }
@@ -112,15 +104,25 @@ export async function renderAdmin(main, { mode = 'list', slug, query } = {}, ctx
   const wanted = TABS.find((t) => t.id === TAB_OF_MODE[mode]) ?? TABS[0]
   const tab = hasPermission(identity, wanted.permission) ? wanted : TABS.find((t) => hasPermission(identity, t.permission))
   if (!tab) return renderLogin(main, retry, { message: 'Для цього облікового запису немає доступних розділів.', google: identity.google })
-  if (tab !== wanted) history.replaceState(null, '', tab.href)
+  if (tab !== wanted) ctx.replaceUrl(tab.href)
   const body = shell(main, identity, tab.id)
   $('#logout', main).addEventListener('click', onLogout)
+  // Short-lived recovery sessions get a countdown banner with a one-click exit (no-op for normal sessions).
+  const stopBanner = mountBreakGlassBanner(main, identity, { onLogout, onExpired: () => signedOut(SESSION_EXPIRED) })
 
+  const stopTab = await renderTab(tab, body, { mode, slug, query, identity, ctx, signedOut })
+  return () => {
+    stopBanner?.()
+    if (typeof stopTab === 'function') stopTab()
+  }
+}
+
+async function renderTab(tab, body, { mode, slug, query, identity, ctx, signedOut }) {
   try {
     if (tab.id === 'users') return await renderUsers(body, ctx, identity)
     if (tab.id === 'audit') return await renderAudit(body, ctx, identity)
     if (tab.id === 'sessions') return await renderSessions(body, ctx, identity, { onSignedOut: () => signedOut('Сесію на цьому пристрої завершено') })
-    if (mode === 'new' && !hasPermission(identity, 'entry.create')) { history.replaceState(null, '', '/admin'); return await renderEntries(body, ctx, { query }) }
+    if (mode === 'new' && !hasPermission(identity, 'entry.create')) { ctx.replaceUrl('/admin'); return await renderEntries(body, ctx, { query }) }
     if (mode === 'new' || (mode === 'edit' && slug)) return await renderEditor(body, mode === 'edit' ? slug : null, ctx)
     return await renderEntries(body, ctx, { query })
   } catch (error) {

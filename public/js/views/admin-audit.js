@@ -5,6 +5,7 @@ import { ROLE_LABEL, STATUS_LABEL, fmtDate, setBusy } from './admin-ui.js'
 
 const ACTIONS = {
   'auth.login': 'Вхід', 'auth.logout': 'Вихід', 'auth.bootstrap': 'Перший суперадмін',
+  'auth.break_glass_login': 'Аварійний вхід', 'auth.break_glass_failed': 'Невдалий аварійний вхід',
   'user.invite': 'Запрошення', 'user.role': 'Зміна ролі', 'user.block': 'Блокування', 'user.unblock': 'Розблокування',
   'user.anonymize': 'Анонімізація', 'user.sessions_revoke': 'Завершення сесій користувача',
   'session.revoke': 'Завершення сесії', 'session.revoke_others': 'Завершення інших сесій',
@@ -12,6 +13,12 @@ const ACTIONS = {
   'entry.trash': 'У кошик', 'entry.restore': 'Відновлення', 'entry.purge': 'Остаточне видалення', 'entry.author': 'Зміна автора',
 }
 const label = (map, key) => esc(map[key] ?? key ?? '')
+const REASONS = { invalid: 'невірні дані', malformed: 'некоректний запит' }
+
+/** Failed recovery attempts have no actor (anonymous); rows written before v1.0 by the old shared token have none either. */
+const who = (e) => (e.actorRole === 'anonymous'
+  ? '<span class="muted">невідомий</span>'
+  : `${e.actorId === null ? 'токен' : `#${e.actorId}`} <span class="muted">${label(ROLE_LABEL, e.actorRole)}</span>`)
 
 function details(e) {
   const m = e.meta ?? {}
@@ -20,13 +27,15 @@ function details(e) {
   if (m.from && m.to) parts.push(`${label({ ...STATUS_LABEL, ...ROLE_LABEL }, m.from)} → ${label({ ...STATUS_LABEL, ...ROLE_LABEL }, m.to)}`)
   else if (m.status) parts.push(label(STATUS_LABEL, m.status))
   if (m.role) parts.push(label(ROLE_LABEL, m.role))
-  if (m.via === 'token') parts.push('<span class="chip">токен</span>')
+  if (m.via === 'token') parts.push('<span class="chip">старий токен</span>') // history only: no longer accepted
+  if (m.reason) parts.push(label(REASONS, m.reason))
+  if (m.promoted === true) parts.push('доступ власника відновлено')
   return parts.join(' · ')
 }
 
 const row = (e) => `<tr>
   <td data-label="Час">${fmtDate(e.at)}</td>
-  <td data-label="Хто"><span>${e.actorId === null ? 'токен' : `#${e.actorId}`} <span class="muted">${label(ROLE_LABEL, e.actorRole)}</span></span></td>
+  <td data-label="Хто"><span>${who(e)}</span></td>
   <td data-label="Дія">${label(ACTIONS, e.action)}</td>
   <td data-label="Обʼєкт">${esc(e.targetType)}${e.targetId ? ` #${esc(e.targetId)}` : ''}</td>
   <td data-label="Деталі">${details(e)}</td>

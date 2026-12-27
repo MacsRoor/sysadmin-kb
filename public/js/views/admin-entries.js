@@ -46,8 +46,12 @@ export async function renderEntries(host, ctx, { query } = {}) {
     <div class="load-more"><button class="btn" id="admin-more" hidden>ще ↓</button></div>`
   const list = $('#admin-list', host)
 
+  // Only the latest request may paint: a slow answer for an older filter / query must not overwrite a newer one.
+  let requestId = 0
   async function load(append = false) {
+    const id = ++requestId
     const result = await api.cmsList({ view, q, page, limit: PAGE_SIZE })
+    if (id !== requestId || ctx.signal?.aborted) return
     const { items, counts, canCreate } = result.data
     $('#new-entry', host).hidden = !canCreate
     for (const [v] of VIEWS) $(`[data-count="${v}"]`, host).textContent = counts[v] ? String(counts[v]) : ''
@@ -56,6 +60,7 @@ export async function renderEntries(host, ctx, { query } = {}) {
     $('#admin-more', host).hidden = !result.meta.hasMore
   }
   const showError = (error, append) => {
+    if (ctx.signal?.aborted) return
     if (append) page -= 1
     else list.innerHTML = `<li class="error-text" role="alert">Не вдалося завантажити записи: ${esc(error.message)}</li>`
     toast(`Не вдалося завантажити записи: ${error.message}`, 'error')
@@ -67,7 +72,7 @@ export async function renderEntries(host, ctx, { query } = {}) {
     if (!tab || tab.dataset.view === view) return
     view = tab.dataset.view
     host.querySelectorAll('[data-view]').forEach((t) => t.setAttribute('aria-selected', String(t === tab)))
-    history.replaceState(null, '', view === 'all' ? '/admin' : `/admin?view=${view}`)
+    ctx.replaceUrl(view === 'all' ? '/admin' : `/admin?view=${view}`) // the router must know: «Адмінка» re-renders
     reload()
   })
   $('.status-tabs', host).addEventListener('keydown', (event) => {

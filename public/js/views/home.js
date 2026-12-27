@@ -137,7 +137,7 @@ export async function renderHome(main, query, ctx) {
   const sectionsById = Object.fromEntries(meta.sections.map((s) => [s.id, s]))
   const state = sanitizeFilters(requested, meta.sections.map((s) => s.id))
   const activeTags = parseTagList(state.tag)
-  if (toUrl(state) !== toUrl(requested)) history.replaceState(null, '', toUrl(state)) // keep the URL honest
+  if (toUrl(state) !== toUrl(requested)) ctx.replaceUrl(toUrl(state)) // keep the URL honest
   const filters = selectFilters(state, meta)
 
   main.innerHTML = `<div class="page-head"><h1>${esc(pageTitle(state, sectionsById))}</h1></div>

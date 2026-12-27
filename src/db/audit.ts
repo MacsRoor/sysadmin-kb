@@ -2,7 +2,7 @@ import type { Actor } from '../rbac'
 
 /** Every action the CMS records. Unknown names can't be written (typo-safe, filterable in the UI). */
 export const AUDIT_ACTIONS = [
-  'auth.login', 'auth.bootstrap', 'auth.logout', 'auth.denied',
+  'auth.login', 'auth.bootstrap', 'auth.logout', 'auth.denied', 'auth.break_glass_login', 'auth.break_glass_failed',
   'user.invite', 'user.role', 'user.block', 'user.unblock', 'user.anonymize', 'user.sessions_revoke',
   'session.revoke', 'session.revoke_others',
   'entry.create', 'entry.update', 'entry.transition', 'entry.trash', 'entry.restore', 'entry.purge', 'entry.author',
@@ -28,8 +28,11 @@ export interface AuditEvent {
  */
 export type AuditMeta = Record<string, string | number | boolean | null>
 
+/** Who did it. `userId` null = nobody signed in (a failed break-glass attempt, role 'anonymous'). */
+export interface AuditActor { userId: number | null; role: Actor['role'] }
+
 export interface AuditRecord {
-  actor: Pick<Actor, 'userId' | 'role' | 'via'>
+  actor: AuditActor
   action: AuditAction
   target?: { type?: string; id?: string | number }
   meta?: AuditMeta
@@ -40,14 +43,13 @@ export interface AuditWhen { sql: string; params?: unknown[] }
 
 export function auditStatement(
   db: D1Database,
-  actor: Pick<Actor, 'userId' | 'role' | 'via'>,
+  actor: AuditActor,
   action: AuditAction,
   target: { type?: string; id?: string | number } = {},
   meta: AuditMeta = {},
   when: AuditWhen = { sql: '1' },
 ): D1PreparedStatement {
-  const details = actor.via === 'token' ? { ...meta, via: 'token' } : meta
-  const full = JSON.stringify(details)
+  const full = JSON.stringify(meta)
   const json = full.length <= MAX_META_LENGTH ? full : JSON.stringify({ truncated: true }) // never store broken JSON
   return db
     .prepare(`INSERT INTO audit_logs (actor_id, actor_role, action, target_type, target_id, meta) SELECT ?, ?, ?, ?, ?, ? WHERE ${when.sql}`)

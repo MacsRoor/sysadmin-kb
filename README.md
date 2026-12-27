@@ -3,7 +3,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v0.8.0** · прод: https://opornyk.pp.ua
+**v1.0.0** · прод: https://opornyk.pp.ua
 
 ## Можливості
 
@@ -16,6 +16,7 @@ runbook'и для інцидентів. Працює повністю на **Clo
 - Усі фільтри (розділ, тип, критичність, теги, сортування) — кастомні поповери в єдиному дизайні (світла й темна теми):
   активний фільтр підсвічено, у критичності кольорові крапки; відкритий лише один поповер, `Ctrl+K` / `Esc` закривають,
   клавіатура `↑ ↓ Enter Space Esc Tab` і ARIA (`listbox` / `option`), меню не виходять за межі екрана на телефонах.
+- «Довідники» (`/guides`): коротка практична інструкція для читачів, авторів і редакторів (з таблицею прав ролей) та суперадміна.
 - Палітра `Ctrl+K` / `/`, навігація з клавіатури (`g h`, `g r`, `g t`, `j`/`k`, `c`, `?`).
 - Стриманий інженерний інтерфейс: світла тема за замовчуванням, темна — за системою або перемикачем;
   sans для інтерфейсу, моноширинний лише для коду, тегів і дат; критичність — кольорова крапка + текст.
@@ -37,8 +38,8 @@ runbook'и для інцидентів. Працює повністю на **Clo
 - CMS з ролями (RBAC, deny by default): `super_admin`, `editor`, `author`, `contributor`, `viewer`; життєвий цикл
   записів чернетка → на рев’ю → опубліковано → архів, кошик із відновленням; редактор із превʼю й автодоповненням
   тегів. Публічно видно лише опубліковане (API, пошук, SEO-сторінки, sitemap, лічильники). Вхід через
-  **Google OAuth2** (OIDC: state + nonce, лише за запрошенням) або аварійним **токеном**; для гостей
-  усі адмін-елементи приховані.
+  **Google OAuth2** (OIDC: state + nonce, лише за запрошенням); для гостей усі адмін-елементи приховані.
+  Окремо є необовʼязковий аварійний вхід власника (див. «Аварійний вхід» нижче).
 - IAM: запрошення, зміна ролі, блокування й анонімізація користувачів (будь-яка зміна завершує їхні сесії; останнього
   `super_admin` змінити не можна), «Мої сесії» з завершенням інших пристроїв, незмінний аудит-лог дій CMS.
 - **Чисті URL і SEO:** `/entry/:slug`, `/tools/:tool`, `/privacy`, `/terms`, `/admin` (History API, без
@@ -53,7 +54,7 @@ runbook'и для інцидентів. Працює повністю на **Clo
 | Бекенд | Cloudflare Workers, TypeScript, [Hono](https://hono.dev), zod |
 | База даних | Cloudflare D1 (SQLite) + FTS5 |
 | Фронтенд | Статичні HTML/CSS/ES-модулі без збірки, Workers Static Assets |
-| Авторизація | Google OIDC (PKCE + state + nonce) або Bearer-токен → серверні сесії в D1 (`__Host-` cookie, у БД лише SHA-256 токена; 24 год простою / 7 днів, ротація) + RBAC-матриця (`src/rbac.ts`) |
+| Авторизація | Google OIDC (PKCE + state + nonce) або аварійний вхід → серверні сесії в D1 (`__Host-` cookie, у БД лише SHA-256 токена; 24 год простою / 7 днів, ротація) + RBAC-матриця (`src/rbac.ts`) |
 | Тести | Vitest + `getPlatformProxy` (справжня локальна D1) |
 
 Ліміти Free: статика й інші сторінки не витрачають квоту Worker'а — він запускається лише для
@@ -67,6 +68,7 @@ FTS замість `LIKE '%…%'`; edge-кеш публічних GET, стор�
 ```
 migrations/0001_initial.sql   схема D1: sections, entries, tags, entry_tags, runbook_steps, entries_fts
 migrations/0002_rbac.sql      users, sessions, audit_logs (append-only тригери); статус, автор, кошик і published_at записів
+migrations/0003_break_glass.sql  тип сесії (standard / break_glass) і лічильник спроб аварійного входу (auth_throttle)
 seed/content/*.md             стартовий контент (Markdown + frontmatter)
 seed/build.mjs                генератор seed.sql (ідемпотентний; оновлює текст лише невідредагованих в адмінці записів)
 seed.sql                      згенерований сід (не редагувати вручну)
@@ -80,13 +82,16 @@ src/
   routes/users.ts             /api/users: запрошення, роль, блокування, анонімізація, завершення сесій (users.manage)
   routes/sessions.ts          /api/sessions (мої сесії) і /api/audit (журнал з фільтрами й курсором)
   routes/auth.ts              /api/auth/google, /callback (OIDC state + nonce, bootstrap / invite-only), /me, /status, /logout
+  routes/recovery.ts          POST /api/auth/recovery: аварійний вхід (404 без секрету, 5 спроб / 15 хв, сесія на 30 хв)
+  auth/break-glass.ts         хеш токена, HMAC-кошики IP (IPv6 — за /64), атомарний лічильник спроб, ліміт аудиту невдач
+  auth/compare.ts             порівняння за сталий час (OAuth state, хеш аварійного токена)
   routes/json-body.ts         розбір JSON-тіла (415 / 413 / 400) і перевірка id
   routes/pages.ts             GET /entry/:slug: index.html + SEO-теги (екрановані), 404 з noindex
   routes/seo.ts               GET /robots.txt, /sitemap.xml
   edge-cache.ts               edge-кеш: ключі API й сторінок (з версією релізу), скидання після змін, X-KB-Fresh
   auth/google.ts              OAuth-URL, PKCE, обмін коду, перевірка id_token (iss, aud, exp, nonce, email_verified)
   auth/session.ts             `__Host-` cookie сесії, allowlist bootstrap, читання сесії з D1
-  middleware/auth.ts          requireActor (токен або сесія + CSRF-перевірка Origin), requirePermission, rate limit
+  middleware/auth.ts          requireActor (сесія + CSRF-перевірка Origin), requirePermission, rate limit
   db/entries.ts, db/search.ts публічний репозиторій D1 (фільтр PUBLIC_WHERE) і безпечний FTS5-запит
   db/cms-entries.ts           CMS-репозиторій: статуси, кошик, умовні (TOCTOU-безпечні) оновлення разом з аудитом
   db/users.ts, db/sessions.ts користувачі (захист останнього super_admin у самому UPDATE) і серверні сесії (SHA-256)
@@ -97,15 +102,19 @@ public/
   js/main.js                  навігація (History API, перехоплення посилань), сайдбар, гарячі клавіші, копіювання
   js/router.js                чисті маршрути, редірект старих `#/…`, правила перехоплення кліків (без DOM)
   js/auth-state.js            стан авторизації: роль і дозволи (показ/приховування адмін-елементів)
+  js/editor-rules.js          правила редактора: slug (автозаповнення), кроки runbook без назви, валідація перед збереженням
   js/views/*.js               сторінки: home, entry, runbook, tools, admin, legal
   js/views/admin*.js          адмінка: оболонка з вкладками за дозволами (admin.js), записи зі статусами (admin-entries),
                               редактор + кнопки переходів (admin-editor), користувачі, аудит, мої сесії, admin-ui
   js/tag-suggest.js           автодоповнення тегів у редакторі (з /api/meta, без бібліотек, клавіатура)
+  js/views/guides.js          «Довідники» (/guides): користувачам, авторам і редакторам, суперадміну; таблиця прав = RBAC-матриця; 0 запитів
+  js/views/admin-access.js    форма аварійного входу (без посилань на неї) і банер аварійної сесії з відліком
   js/views/entry-item.js      рядок запису для списку й сітки (бібліотека, «Поруч у розділі»)
   js/views/popover-core.js    спільне ядро поповерів: один відкритий, розміщення в межах екрана, Esc / Ctrl+K
   js/views/select-popover.js  поповер одиночного вибору (розділ, тип, критичність, сортування)
   js/views/tag-popover.js     поповер «Теги»: пошук, мультивибір, клавіатура, застосування при закритті
   js/views/legal.js           `/privacy`, `/terms`; 0 запитів до Worker/D1
+  js/views/not-found.js       сторінка 404 (невідомі маршрути й записи): лише DOM + textContent, noindex, 0 запитів до API
   js/template-vars.js         змінні `{{var|default}}`: пошук у коді, очищення значень, підстановка
   js/views/vars-panel.js      панель «Змінні підстановки»: живе оновлення коду, збереження в localStorage
   js/tag-filter.js            чиста логіка фільтра тегів (розбір, ліміт 5, порядок у поповері)
@@ -125,7 +134,7 @@ public/
   js/offline.js               реєстрація SW, індикатор офлайну, очищення API-кешу після мутацій / виходу
   _headers                    CSP (+ worker-src / manifest-src), HSTS, Referrer/Permissions-Policy;
                               CSS/JS з `max-age=0, must-revalidate`, /sw.js з `no-cache`
-tests/                        372 тести: RBAC-матриця, життєвий цикл записів по ролях, BOLA / BFLA / BOPLA, ізоляція чернеток від публічних API, IAM (Joiner / Mover / Leaver, останній super_admin, анонімізація), сесії й аудит, OIDC (state, nonce, aud), чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
+tests/                        478 тестів: сторінка 404 (шлях лише як текст, noindex, швидкі дії), регресії незалежного аудиту (ін’єкція в посиланнях Markdown, slug, кроки runbook, керівні символи, тригер аудиту, підсвітка, інструменти, заголовки API, палітра), «Довідники» (маршрут, sitemap, прекеш, таблиця прав проти RBAC), аварійний вхід (404 без секрету, робота без Google, однаковий 401, ліміт спроб із IPv6 /64, ліміт аудиту невдач, 30-хвилинна сесія, аудит, прихованість), RBAC-матриця, життєвий цикл записів по ролях, BOLA / BFLA / BOPLA, ізоляція чернеток від публічних API, IAM (Joiner / Mover / Leaver, останній super_admin, анонімізація), сесії й аудит, OIDC (state, nonce, aud), чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 
@@ -136,7 +145,7 @@ wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 
 | Змінна | Призначення |
 |---|---|
-| `APP_ACCESS_TOKEN` | Вхід в адмінку токеном (довгий випадковий рядок) |
+| `BREAK_GLASS_TOKEN_HASH` | Необовʼязковий: SHA-256 аварійного токена (див. «Аварійний вхід» нижче); не задано = вимкнено |
 | `GOOGLE_CLIENT_ID` | OAuth-клієнт Google (тип Web application) |
 | `GOOGLE_CLIENT_SECRET` | Секрет OAuth-клієнта Google |
 | `ALLOWED_ADMIN_EMAIL` | Лише bootstrap: Google-адреси (через `,` або `;`), які можуть стати першим `super_admin`, поки активного `super_admin` немає; решта входить тільки за запрошенням |
@@ -145,6 +154,31 @@ Google-вхід вмикається, коли задані `GOOGLE_CLIENT_ID` �
 `https://opornyk.pp.ua/api/auth/google/callback` (Authorized JavaScript origin: `https://opornyk.pp.ua`) і `http://localhost:8787/api/auth/google/callback`.
 
 Згенерувати випадкове значення: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
+
+### Аварійний вхід (break-glass)
+
+Резервний вхід `super_admin`, коли Google OAuth недоступний або власника заблоковано. Сторінка форми ніде не
+згадується (навігація, футер, `Ctrl+K`, «Довідники», sitemap); захищає її не прихованість, а криптографія й ліміти:
+
+- вимкнено за замовчуванням: без секрету `BREAK_GLASS_TOKEN_HASH` `POST /api/auth/recovery` відповідає `404`, як неіснуючий маршрут;
+- сервер знає лише SHA-256 токена (32 випадкові байти) і порівнює хеші за сталий час; email має належати активному
+  `super_admin` або адресі з `ALLOWED_ADMIN_EMAIL` (тоді обліковий запис відновлюється як `super_admin`);
+- щонайбільше 5 спроб за 15 хвилин з одного клієнта (IPv4-адреса або IPv6-підмережа `/64`; у D1 — лише HMAC);
+  будь-яка невідповідність — однаковий `401`;
+- успіх дає звичайну серверну сесію з жорстким строком 30 хвилин без продовження й банером у адмінці;
+  кожна спроба (`auth.break_glass_login` / `auth.break_glass_failed`) — в аудит-лозі, без токена й email
+  (невдалих — щонайбільше 20 записів за 15 хвилин на весь сайт, щоб журнал не можна було засмітити);
+- працює й без Google OAuth: якщо задано лише `BREAK_GLASS_TOKEN_HASH` (і `ALLOWED_ADMIN_EMAIL`), адмінка повністю доступна.
+
+Увімкнути (токен зберігайте офлайн, наприклад у менеджері паролів; у репозиторій і Cloudflare він не потрапляє):
+
+```bash
+node -e "const c=require('crypto');const t=c.randomBytes(32).toString('base64url');console.log('token:',t);console.log('sha256:',c.createHash('sha256').update(t).digest('hex'))"
+npx wrangler secret put BREAK_GLASS_TOKEN_HASH     # вставте рядок sha256
+```
+
+Миттєво вимкнути: `npx wrangler secret delete BREAK_GLASS_TOKEN_HASH`. Після кожного використання згенеруйте
+новий токен і замініть хеш — так токен фактично одноразовий.
 
 ## Локальний запуск
 
@@ -168,7 +202,7 @@ npx wrangler login
 npx wrangler d1 create sysadmin-kb          # вставте database_id у wrangler.jsonc
 npm run db:migrate:remote
 npm run db:seed:remote
-npx wrangler secret put APP_ACCESS_TOKEN    # і решта секретів з таблиці вище
+npx wrangler secret put GOOGLE_CLIENT_ID    # і решта секретів з таблиці вище
 ```
 
 Кожен реліз:

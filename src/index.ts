@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { authRoutes } from './routes/auth'
+import { recoveryRoutes } from './routes/recovery'
 import type { MiddlewareHandler } from 'hono'
 import { API_CSP, HSTS, PAGE_CSP, PERMISSIONS_POLICY, PRIVATE_NO_STORE, PRIVATE_PREFIXES, jsonError, NO_STORE } from './http'
 import { rateLimit, requireActor } from './middleware/auth'
@@ -38,6 +39,9 @@ app.use('/api/*', async (c, next) => {
   c.res = new Response(c.res.body, c.res)
   c.header('X-Content-Type-Options', 'nosniff')
   c.header('Content-Security-Policy', API_CSP)
+  // JSON is never meant to be framed or to leak the API URL (with its query) as a Referer.
+  c.header('X-Frame-Options', 'DENY')
+  c.header('Referrer-Policy', 'no-referrer')
   if (new URL(c.req.url).protocol === 'https:') c.header('Strict-Transport-Security', HSTS)
   if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', NO_STORE)
 })
@@ -59,6 +63,7 @@ app.use('/api/*', rateLimit((env) => env.PUBLIC_RATE_LIMIT))
 
 // Uptime checks: constant answer, never touches D1, never cached, no internals beyond the release version.
 app.get('/api/health', (c) => c.json({ ok: true, version: VERSION }, 200, { 'Cache-Control': NO_STORE }))
+app.route('/api/auth', recoveryRoutes)
 app.route('/api/auth', authRoutes)
 app.route('/api/admin', adminRoutes)
 app.route('/api/users', userRoutes)

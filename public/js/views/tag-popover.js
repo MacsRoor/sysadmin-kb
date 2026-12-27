@@ -3,7 +3,7 @@
 // so picking three tags costs one API request instead of three.
 import { esc } from '../dom.js'
 import { MAX_FILTER_TAGS, orderForPopover, toggleTag } from '../tag-filter.js'
-import { attachPopover, claimPopover, releasePopover } from './popover-core.js'
+import { attachPopover, claimPopover, isAnchorPress, releasePopover } from './popover-core.js'
 
 const POPOVER_WIDTH = 300
 const MAX_HEIGHT = 420
@@ -129,11 +129,10 @@ export function openTagPopover({ anchor, allTags, selected, onChange = () => {},
   pop.addEventListener('pointerdown', (event) => { if (!event.target.closest('input, button')) event.preventDefault() })
   // Tab moves input → «Скинути»; tabbing (or Shift+Tab) out of the popover closes and applies it.
   pop.addEventListener('focusout', (event) => {
-    if (!event.relatedTarget || !pop.contains(event.relatedTarget)) {
-      if (event.relatedTarget === anchor) close()
-      else if (event.relatedTarget) close()
-      else queueMicrotask(() => { if (!closed && !pop.contains(document.activeElement)) close() })
-    }
+    if (event.relatedTarget && pop.contains(event.relatedTarget)) return
+    if (isAnchorPress(anchor, event.relatedTarget)) return // the trigger's own click closes (and applies) it
+    if (event.relatedTarget) close()
+    else queueMicrotask(() => { if (!closed && !pop.contains(document.activeElement) && !isAnchorPress(anchor)) close() })
   })
   list.addEventListener('click', (event) => {
     const option = event.target.closest('[role="option"]')

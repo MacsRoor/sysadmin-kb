@@ -10,6 +10,7 @@ import { renderHome } from './views/home.js'
 import { renderGuides } from './views/guides.js'
 import { renderLegal } from './views/legal.js'
 import { renderNotFound } from './views/not-found.js'
+import { enhanceSelects } from './views/select-field.js'
 import { TOOL_TABS, renderTools } from './views/tools.js'
 import { initOffline, isOfflineError, offlineNoticeHtml } from './offline.js'
 import { legacyHashUrl, matchRoute, normalizePath, shouldIntercept } from './router.js'
@@ -282,6 +283,7 @@ initMenu()
 installGoogleButtonReset() // Back from Google restores a clickable button, not a stuck spinner
 initShortcuts()
 initCopyButtons()
+enhanceSelects(document.body) // every <select> (admin, tools) → the filter-style dropdown
 initPalette(ctx)
 $('#open-palette').addEventListener('click', () => openPalette())
 $('#help-open').addEventListener('click', () => $('#help').showModal())

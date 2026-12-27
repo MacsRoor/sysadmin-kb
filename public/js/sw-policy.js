@@ -25,7 +25,7 @@ export const SHELL_ASSETS = [
   '/js/tools/cron.js', '/js/tools/nginx-proxy.js', '/js/tools/systemd-unit.js', '/js/tools/x509.js',
   '/js/views/admin.js', '/js/views/admin-access.js', '/js/views/admin-audit.js', '/js/views/admin-editor.js', '/js/views/admin-entries.js',
   '/js/views/admin-sessions.js', '/js/views/admin-ui.js', '/js/views/admin-users.js', '/js/views/entry-item.js', '/js/views/entry.js', '/js/views/guides.js', '/js/views/home.js', '/js/views/legal.js', '/js/views/not-found.js',
-  '/js/views/popover-core.js', '/js/views/runbook.js', '/js/views/select-popover.js', '/js/views/tag-popover.js',
+  '/js/views/popover-core.js', '/js/views/runbook.js', '/js/views/select-field.js', '/js/views/select-popover.js', '/js/views/tag-popover.js',
   '/js/views/tools.js', '/js/views/tools/chmod.js', '/js/views/tools/cidr.js', '/js/views/tools/commands.js',
   '/js/views/tools/cron.js', '/js/views/tools/nginx.js', '/js/views/tools/systemd.js', '/js/views/tools/ui.js',
   '/js/views/tools/x509.js', '/js/views/vars-panel.js',

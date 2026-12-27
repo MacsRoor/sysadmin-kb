@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 // @ts-expect-error plain JS module without types
 import { claimPopover, closeOpenPopover, computePlacement, opensModal, releasePopover } from '../public/js/views/popover-core.js'
 // @ts-expect-error plain JS module without types
-import { dotHtml, listKeyAction, renderOptions } from '../public/js/views/select-popover.js'
+import { buildOptions, dotHtml, listKeyAction, nextEnabled } from '../public/js/views/select-popover.js'
+import { FakeDocument } from './fake-dom'
 
 const severityOptions = [
   { value: '', label: 'Будь-яка', dot: 'any' },
@@ -31,19 +32,30 @@ describe('select popover: keyboard', () => {
 })
 
 describe('select popover: options', () => {
+  const doc = new FakeDocument()
   it('marks exactly the chosen value as selected and the highlighted row as active', () => {
-    const html = renderOptions(severityOptions, 'high', 1, 'sp-1')
-    expect(html.match(/aria-selected="true"/g)).toHaveLength(1)
-    expect(html).toMatch(/id="sp-1-2" data-index="2" aria-selected="true"/)
-    expect(html).toMatch(/id="sp-1-1" data-index="1" aria-selected="false" class="is-active"/)
-    expect(html.match(/role="option"/g)).toHaveLength(4)
+    const rows = buildOptions(doc, severityOptions, 'high', 1, 'sp-1')
+    expect(rows).toHaveLength(4)
+    expect(rows.filter((r: { getAttribute: (n: string) => string }) => r.getAttribute('aria-selected') === 'true').map((r: { id: string }) => r.id)).toEqual(['sp-1-2'])
+    expect(rows[1].className).toBe('is-active')
+    expect(rows.map((r: { getAttribute: (n: string) => string }) => r.getAttribute('role'))).toEqual(Array(4).fill('option'))
   })
 
-  it('shows severity dots (hollow one for "any") and escapes labels', () => {
-    const html = renderOptions(severityOptions, '', 0, 'sp-2')
-    for (const level of ['any', 'critical', 'high', 'low']) expect(html).toContain(`sev-dot sev-${level}`)
+  it('shows severity dots (hollow one for "any"); labels are text, never markup', () => {
+    const rows = buildOptions(doc, severityOptions, '', 0, 'sp-2')
+    for (const [i, level] of ['any', 'critical', 'high', 'low'].entries()) expect(rows[i].children[0].className).toBe(`sev-dot sev-${level}`)
     expect(dotHtml(undefined)).toBe('')
-    expect(renderOptions([{ value: 'x', label: '<b>' }], 'x', 0, 'p')).toContain('&lt;b&gt;')
+    const [row] = buildOptions(doc, [{ value: 'x', label: '<img src=x onerror=alert(1)>' }], 'x', 0, 'p')
+    expect(row.textContent).toBe('<img src=x onerror=alert(1)>')
+    expect(row.all().map((e: { tagName: string }) => e.tagName)).toEqual(['SPAN', 'svg', 'path'])
+  })
+
+  it('disabled options are marked and skipped by the keyboard', () => {
+    const opts = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', disabled: true }, { value: 'c', label: 'C' }]
+    expect(buildOptions(doc, opts, 'a', 0, 'd')[1].getAttribute('aria-disabled')).toBe('true')
+    expect(nextEnabled(opts, 1, 1)).toBe(2)
+    expect(nextEnabled(opts, 1, -1)).toBe(0)
+    expect(nextEnabled([{ disabled: true }], 0, 1)).toBeNull()
   })
 })
 

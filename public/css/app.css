@@ -725,3 +725,12 @@ dialog::backdrop { background: rgb(17 24 39 / .35); }
 .nf-actions kbd { margin-left: 2px; }
 .nf-links { display: flex; justify-content: center; gap: 10px; margin: 16px 0 0; font-size: 13.5px; color: var(--muted); }
 @media (max-width: 480px) { .not-found { margin: 16px auto; padding: 22px 16px; } .nf-code { font-size: 44px; } .nf-actions .btn { flex: 1 1 100%; } }
+
+/* Form dropdowns (select-field.js): the filter-bar trigger, stretched to the field; the native <select> stays hidden in the form */
+.select-native { display: none !important; }
+.select-trigger { width: 100%; height: 36px; justify-content: space-between; padding: 0 8px 0 10px; font: 13.5px var(--sans); color: var(--text); text-align: left; cursor: pointer; }
+.select-trigger .fb-btn-label { flex: 1; min-width: 0; max-width: none; white-space: nowrap; }
+.select-trigger:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.select-trigger:disabled { opacity: .55; cursor: not-allowed; }
+.gen-grid .select-trigger { height: 34px; }
+.user-actions .select-trigger { width: auto; min-width: 130px; height: 30px; }

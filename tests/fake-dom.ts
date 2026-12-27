@@ -31,8 +31,15 @@ class ClassList {
   toggle(c: string, on?: boolean) { (on ?? !this.contains(c)) ? this.add(c) : this.remove(c) }
 }
 
+/** A text node: strings appended to an element keep their place among its children (like the real DOM). */
+export class FakeText {
+  parent: FakeElement | null = null
+  constructor(public textContent: string) {}
+  get nodeType() { return 3 }
+}
+
 export class FakeElement {
-  children: FakeElement[] = []
+  nodes: Array<FakeElement | FakeText> = []
   parent: FakeElement | null = null
   attributes = new Map<string, string>()
   listeners: Record<string, Listener[]> = {}
@@ -43,13 +50,14 @@ export class FakeElement {
   type = ''
   tabIndex = -1
   disabled = false
-  text = ''
   offsetWidth = 120
   classList = new ClassList(this)
   constructor(public tagName: string, public ownerDocument: FakeDocument) {}
-  get textContent(): string { return this.text + this.children.map((c) => c.textContent).join('') }
-  set textContent(value: string) { this.text = value; this.children.forEach((c) => { c.parent = null }); this.children = [] }
-  get childNodes(): Array<{ nodeType: number; textContent: string }> { return [...(this.text ? [{ nodeType: 3, textContent: this.text }] : []), ...this.children] }
+  /** Element children only (like the DOM); text nodes live in `nodes` / `childNodes`. */
+  get children(): FakeElement[] { return this.nodes.filter((n): n is FakeElement => n instanceof FakeElement) }
+  get textContent(): string { return this.nodes.map((c) => c.textContent).join('') }
+  set textContent(value: string) { this.nodes.forEach((c) => { c.parent = null }); this.nodes = value ? [new FakeText(value)] : [] }
+  get childNodes(): Array<FakeElement | FakeText> { return [...this.nodes] }
   get nodeType() { return 1 }
   get isConnected(): boolean { let n: FakeElement | null = this; while (n) { if (n === this.ownerDocument.body) return true; n = n.parent } return false }
   set innerHTML(_v: string) { throw new Error('innerHTML is not allowed in dropdown components') }
@@ -57,17 +65,18 @@ export class FakeElement {
   getAttribute(n: string) { return this.attributes.get(n) ?? null }
   hasAttribute(n: string) { return this.attributes.has(n) }
   removeAttribute(n: string) { this.attributes.delete(n) }
-  append(...nodes: Array<FakeElement | string>) {
-    for (const n of nodes) {
-      if (typeof n === 'string') { this.text += n; continue }
-      n.parent?.children.splice(n.parent.children.indexOf(n), 1)
+  append(...items: Array<FakeElement | FakeText | string>) {
+    for (const item of items) {
+      const n = typeof item === 'string' ? new FakeText(item) : item
+      n.parent?.nodes.splice(n.parent.nodes.indexOf(n), 1)
       n.parent = this
-      this.children.push(n)
+      this.nodes.push(n)
     }
   }
-  before(node: FakeElement) { const p = this.parent!; node.parent?.children.splice(node.parent.children.indexOf(node), 1); node.parent = p; p.children.splice(p.children.indexOf(this), 0, node) }
-  remove() { if (this.parent) { this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null } }
-  contains(node: FakeElement | null): boolean { let n = node; while (n) { if (n === this) return true; n = n.parent } return false }
+  replaceChildren(...items: Array<FakeElement | FakeText | string>) { this.nodes.forEach((c) => { c.parent = null }); this.nodes = []; this.append(...items) }
+  before(node: FakeElement) { const p = this.parent!; node.parent?.nodes.splice(node.parent.nodes.indexOf(node), 1); node.parent = p; p.nodes.splice(p.nodes.indexOf(this), 0, node) }
+  remove() { if (this.parent) { this.parent.nodes.splice(this.parent.nodes.indexOf(this), 1); this.parent = null } }
+  contains(node: FakeElement | FakeText | null): boolean { let n: FakeElement | FakeText | null = node; while (n) { if (n === this) return true; n = n.parent } return false }
   matches(sel: string): boolean {
     if (sel.startsWith('.')) return this.classList.contains(sel.slice(1))
     const attr = sel.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/)
@@ -93,7 +102,7 @@ export class FakeElement {
 }
 
 export class FakeOption extends FakeElement {
-  constructor(doc: FakeDocument, public value: string, label: string, disabled = false) { super('OPTION', doc); this.text = label; this.disabled = disabled }
+  constructor(doc: FakeDocument, public value: string, label: string, disabled = false) { super('OPTION', doc); this.textContent = label; this.disabled = disabled }
 }
 
 export class FakeSelect extends FakeElement {

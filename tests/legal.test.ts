@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import app from '../src/index'
 import { HSTS } from '../src/http'
 import type { Env } from '../src/types'
-// @ts-expect-error plain JS module without types
-import { LEGAL_PAGES, legalPageHtml } from '../public/js/views/legal.js'
+import { installFakeDom, type FakeElement } from './fake-dom'
 
 // /api/health touches neither D1 nor a rate-limit binding, so an empty env is enough.
 const env = {} as Env
@@ -29,19 +29,78 @@ describe('HSTS on API responses', () => {
   })
 })
 
-describe('legal pages', () => {
-  it('renders both pages with the contact address and no network-bound markup', () => {
+describe('legal pages (DOM-built, no markup strings)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function load() {
+    installFakeDom((name, value) => vi.stubGlobal(name, value))
+    vi.resetModules()
+    // @ts-expect-error plain JS module without types
+    return import('../public/js/views/legal.js')
+  }
+  const links = (root: FakeElement) => root.querySelectorAll('a').map((a) => ({ href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel'), text: a.textContent }))
+
+  it('renders both pages with the contact address, cross-links and no network-bound elements', async () => {
+    const { LEGAL_PAGES, legalArticle } = await load()
     expect(Object.keys(LEGAL_PAGES).sort()).toEqual(['privacy', 'terms'])
     for (const page of Object.keys(LEGAL_PAGES)) {
-      const html = legalPageHtml(page)
-      expect(html).toContain('mailto:support@opornyk.pp.ua')
-      expect(html).toContain('<h1')
-      expect(html).not.toMatch(/<(img|script|iframe)\b/i)
+      const article = legalArticle(page) as FakeElement
+      expect(links(article).map((l) => l.href)).toContain('mailto:support@opornyk.pp.ua')
+      expect(article.querySelector('h1')).not.toBeNull()
+      expect(article.querySelectorAll('img, script, iframe')).toHaveLength(0)
     }
-    expect(legalPageHtml('privacy')).toContain('localStorage')
-    expect(legalPageHtml('terms')).toContain('AS IS')
-    // Cross-links use clean URLs (no #/ hash routes any more).
-    expect(legalPageHtml('privacy')).toContain('href="/terms"')
-    expect(legalPageHtml('terms')).toContain('href="/privacy"')
+    expect((legalArticle('privacy') as FakeElement).textContent).toContain('localStorage')
+    expect((legalArticle('terms') as FakeElement).textContent).toContain('AS IS')
+    expect(links(legalArticle('privacy')).map((l) => l.href)).toContain('/terms') // clean URLs, no #/ routes
+    expect(links(legalArticle('terms')).map((l) => l.href)).toContain('/privacy')
+  })
+
+  it('/privacy links the official Cloudflare (privacy + cookies), Google and Brevo policies: https, new tab, noopener noreferrer', async () => {
+    const { PROVIDER_POLICIES, legalArticle } = await load()
+    expect(Object.values(PROVIDER_POLICIES)).toEqual([
+      'https://www.cloudflare.com/privacypolicy/',
+      'https://www.cloudflare.com/cookie-policy/',
+      'https://policies.google.com/privacy?hl=uk',
+      'https://www.brevo.com/legal/privacypolicy/',
+    ])
+    const privacy = links(legalArticle('privacy'))
+    for (const url of Object.values(PROVIDER_POLICIES)) {
+      const link = privacy.find((l) => l.href === url)
+      expect(link, String(url)).toBeDefined()
+      expect(link).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' })
+      expect(link!.text.length).toBeGreaterThan(3)
+    }
+    // every external link (also on /terms) is safe; internal links stay in the tab
+    for (const page of ['privacy', 'terms']) {
+      for (const l of links(legalArticle(page))) {
+        if (/^https?:/.test(l.href ?? '')) {
+          expect(l.href, l.href!).toMatch(/^https:\/\//)
+          expect(l).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' })
+        } else expect(l.target).toBeNull()
+      }
+    }
+    expect(links(legalArticle('terms')).map((l) => l.href)).toEqual(expect.arrayContaining([PROVIDER_POLICIES.cloudflarePrivacy, PROVIDER_POLICIES.googlePrivacy, PROVIDER_POLICIES.brevoPrivacy]))
+  })
+
+  it('the Brevo section says honestly what goes there and why; the module has no innerHTML', async () => {
+    const { legalArticle } = await load()
+    const text = (legalArticle('privacy') as FakeElement).textContent
+    expect(text).toMatch(/Листи-запрошення \(Brevo\)/)
+    expect(text).toMatch(/виключно для доставки сервісного листа/)
+    expect(text).toContain('Актуально на 27 грудня 2026 р.')
+    const source = readFileSync(new URL('../public/js/views/legal.js', import.meta.url), 'utf8')
+    expect(source).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/)
+  })
+
+  it('renderLegal swaps the page in and restores the title on cleanup', async () => {
+    const doc = installFakeDom((name, value) => vi.stubGlobal(name, value))
+    vi.resetModules()
+    // @ts-expect-error plain JS module without types
+    const { renderLegal } = await import('../public/js/views/legal.js')
+    const main = doc.createElement('main')
+    const cleanup = renderLegal(main, 'terms')
+    expect(main.children[0].tagName).toBe('ARTICLE')
+    expect((doc as unknown as { title: string }).title).toContain('Умови використання')
+    cleanup()
   })
 })

@@ -73,3 +73,31 @@ export function resetConfirm(button) {
   button.classList.remove('armed')
   if (button.dataset.original) button.textContent = button.dataset.original
 }
+
+/** What a role lets the person do, in one human sentence (same wording as the invitation mail). */
+const ROLE_ABOUT = {
+  super_admin: 'керувати всім сайтом, зокрема користувачами',
+  editor: 'редагувати й публікувати матеріали',
+  author: 'писати власні матеріали й надсилати їх на перевірку',
+  contributor: 'готувати чернетки матеріалів і надсилати їх на перевірку',
+  viewer: 'переглядати власні сеанси входу',
+}
+export const SUPPORT_EMAIL = 'support@opornyk.pp.ua'
+
+/**
+ * Plain-text invitation to paste into a messenger (mirrors the mail; no tokens, no emergency-login hints).
+ * The sign-in link uses this site's own origin.
+ */
+export function inviteText({ role, displayName = '' }, origin = location.origin) {
+  const name = String(displayName ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
+  return [
+    name ? `Вітаємо, ${name}!` : 'Вітаємо!',
+    '',
+    'Вас запрошено до адмін-панелі «Опорник» — бази знань сисадміна.',
+    `Роль: ${ROLE_LABEL[role] ?? role} — можна ${ROLE_ABOUT[role] ?? 'працювати в адмін-панелі'}.`,
+    '',
+    `Щоб увійти, відкрийте ${origin}/admin і натисніть «Увійти через Google», обравши Google-акаунт саме з цією адресою пошти.`,
+    '',
+    `Питання? Пишіть на ${SUPPORT_EMAIL}.`,
+  ].join('\n')
+}

@@ -5,6 +5,8 @@ import {
   LastOwnerError, UserConflictError, anonymizeUser, createUser, findUserById, listUsers, setUserRole, setUserStatus, type User,
 } from '../db/users'
 import { jsonError, ok } from '../http'
+import { mailEnabled, sendInviteEmail, type MailResult } from '../mail/brevo'
+import { releaseInviteMail, reserveInviteMail } from '../mail/throttle'
 import { requirePermission } from '../middleware/auth'
 import { permissionsOf, type Actor } from '../rbac'
 import { inviteSchema, roleChangeSchema, statusChangeSchema } from '../schemas'
@@ -35,6 +37,31 @@ async function revokeAndAudit(c: Context<AppEnv>, user: User, action: AuditActio
 /** A self-change from the CMS is refused: use another owner account (prevents accidental self-lockout). */
 const isSelf = (actor: Actor, id: number) => actor.userId === id
 
+/** Never logged in yet and still allowed to: the only state in which an invite mail makes sense. */
+export const invitePending = (u: User) => u.status === 'active' && u.lastLoginAt === null
+
+/**
+ * Invite mail for an already-created user: limits → Brevo → audit (`target_id` + reason code only).
+ * Off (no key) = no attempt, no audit. A failed send gives the per-user slot back.
+ */
+async function deliverInvite(c: Context<AppEnv>, user: User): Promise<MailResult | { ok: false; status: 'limited'; retryAfter: number }> {
+  if (!mailEnabled(c.env)) return { ok: false, status: 'disabled' }
+  const db = c.env.DB
+  const slot = await reserveInviteMail(db, user.id)
+  const result: MailResult = slot.ok
+    ? await sendInviteEmail(c.env, { to: user.email, displayName: user.displayName, role: user.role })
+    : { ok: false, status: 'failed', reason: 'rate_limited' }
+  if (result.status === 'failed' && slot.ok) await releaseInviteMail(db, user.id)
+  const target = { type: 'user', id: user.id }
+  if (result.status === 'sent') await auditStatement(db, c.get('actor'), 'user.invite_email_sent', target).run()
+  else if (result.status === 'failed') await auditStatement(db, c.get('actor'), 'user.invite_email_failed', target, { reason: result.reason }).run()
+  return !slot.ok ? { ok: false, status: 'limited', retryAfter: slot.retryAfter } : result
+}
+
+/** What the UI gets: status (+ a short reason code on failure). Never the key or Brevo's body. */
+const emailView = (r: Awaited<ReturnType<typeof deliverInvite>>) =>
+  r.status === 'limited' ? { status: 'failed' as const, reason: 'rate_limited' } : r.status === 'failed' ? { status: r.status, reason: r.reason } : { status: r.status }
+
 async function target(c: Context<AppEnv>): Promise<User | Response> {
   const id = idParam(c.req.param('id'))
   const user = id === null ? null : await findUserById(c.env.DB, id)
@@ -42,7 +69,7 @@ async function target(c: Context<AppEnv>): Promise<User | Response> {
   return user
 }
 
-userRoutes.get('/', async (c) => ok(c, { items: (await listUsers(c.env.DB)).map(view) }))
+userRoutes.get('/', async (c) => ok(c, { items: (await listUsers(c.env.DB)).map(view), mailEnabled: mailEnabled(c.env) }))
 
 /** Joiner: invite-only. The account becomes usable on the person's first Google login with that email. */
 userRoutes.post('/', async (c) => {
@@ -56,7 +83,25 @@ userRoutes.post('/', async (c) => {
     throw error
   }
   await auditStatement(c.env.DB, c.get('actor'), 'user.invite', { type: 'user', id: user.id }, { role: user.role }).run()
-  return ok(c, view(user), undefined, 201)
+  // The account exists from here on, whatever happens to the mail (Brevo down, timeout, limits).
+  const email = emailView(await deliverInvite(c, user))
+  return ok(c, { user: view(user), email }, undefined, 201) // `email` = delivery state; the address is user.email
+})
+
+/** Resend the invitation — only while it is still pending (active, never signed in). Rate-limited. */
+userRoutes.post('/:id/resend-invite', async (c) => {
+  const user = await target(c)
+  if (user instanceof Response) return user
+  if (!invitePending(user)) {
+    return jsonError(c, 409, user.status === 'blocked' ? 'Користувача заблоковано: запрошення не надсилається.' : 'Користувач уже входив: запрошення більше не потрібне.')
+  }
+  if (!mailEnabled(c.env)) return jsonError(c, 409, 'Відправку пошти не налаштовано: скопіюйте текст запрошення.')
+  const result = await deliverInvite(c, user)
+  if (result.status === 'limited') {
+    c.header('Retry-After', String(result.retryAfter))
+    return jsonError(c, 429, 'Забагато листів-запрошень. Спробуйте пізніше.')
+  }
+  return ok(c, { id: user.id, email: emailView(result) })
 })
 
 /** Mover: new role replaces the old one; all of the user's sessions end immediately. */

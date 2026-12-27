@@ -92,8 +92,9 @@ export const api = {
   restore: (slug) => mutate(`/api/admin/entries/${enc(slug)}/restore`, 'POST').then((r) => r.data),
   purge: (slug) => mutate(`/api/admin/entries/${enc(slug)}/purge`, 'DELETE').then((r) => r.data),
   // IAM (super_admin) and own sessions
-  users: () => request('/api/users', { admin: true }).then((r) => r.data.items),
-  invite: (body) => request('/api/users', { method: 'POST', body, admin: true }).then((r) => r.data),
+  users: () => request('/api/users', { admin: true }).then((r) => r.data), // { items, mailEnabled }
+  invite: (body) => request('/api/users', { method: 'POST', body, admin: true }).then((r) => r.data), // { user, email: { status, reason? } }
+  resendInvite: (id) => request(`/api/users/${id}/resend-invite`, { method: 'POST', admin: true }).then((r) => r.data),
   setRole: (id, role) => request(`/api/users/${id}/role`, { method: 'PUT', body: { role }, admin: true }).then((r) => r.data),
   setStatus: (id, status) => request(`/api/users/${id}/status`, { method: 'PUT', body: { status }, admin: true }).then((r) => r.data),
   anonymize: (id) => request(`/api/users/${id}/anonymize`, { method: 'POST', admin: true }).then((r) => r.data),

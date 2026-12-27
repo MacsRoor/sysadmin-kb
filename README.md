@@ -3,7 +3,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v1.0.1** · прод: https://opornyk.pp.ua
+**v1.1.0** · прод: https://opornyk.pp.ua
 
 ## Можливості
 
@@ -79,6 +79,9 @@ src/
   routes/public.ts            GET /api/meta, /api/entries, /api/entries/:slug (+ edge-кеш; лише published і не в кошику)
   routes/admin.ts             CMS /api/admin/entries: список зі статусами, створення, редагування, transition, кошик,
                               restore, purge, зміна автора (BOLA → 404, BFLA → 403, стан → 409; скидання edge-кешу)
+  mail/brevo.ts               листи через Brevo API v3 (fetch, таймаут 8 с, fail-safe: sent / disabled / failed + код)
+  mail/invite.ts              текст і HTML листа-запрошення (усі змінні екрановані, без токенів)
+  mail/throttle.ts            ліміти листів: 1 / 5 хв на людину, 20 / год і 100 / добу на сайт (D1, атомарно)
   routes/users.ts             /api/users: запрошення, роль, блокування, анонімізація, завершення сесій (users.manage)
   routes/sessions.ts          /api/sessions (мої сесії) і /api/audit (журнал з фільтрами й курсором)
   routes/auth.ts              /api/auth/google, /callback (OIDC state + nonce, bootstrap / invite-only), /me, /status, /logout
@@ -135,7 +138,7 @@ public/
   js/offline.js               реєстрація SW, індикатор офлайну, очищення API-кешу після мутацій / виходу
   _headers                    CSP (+ worker-src / manifest-src), HSTS, Referrer/Permissions-Policy;
                               CSS/JS з `max-age=0, must-revalidate`, /sw.js з `no-cache`
-tests/                        492 тести: випадаючі списки (повторний клік згортає, один відкритий, вибір → change / dirty, клавіатура), сторінка 404 (шлях лише як текст, noindex, швидкі дії), регресії незалежного аудиту (ін’єкція в посиланнях Markdown, slug, кроки runbook, керівні символи, тригер аудиту, підсвітка, інструменти, заголовки API, палітра), «Довідники» (маршрут, sitemap, прекеш, таблиця прав проти RBAC), аварійний вхід (404 без секрету, робота без Google, однаковий 401, ліміт спроб із IPv6 /64, ліміт аудиту невдач, 30-хвилинна сесія, аудит, прихованість), RBAC-матриця, життєвий цикл записів по ролях, BOLA / BFLA / BOPLA, ізоляція чернеток від публічних API, IAM (Joiner / Mover / Leaver, останній super_admin, анонімізація), сесії й аудит, OIDC (state, nonce, aud), чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
+tests/                        513 тестів: листи-запрошення (Brevo: вимкнено без ключа, payload і екранування, 500 / таймаут, повторна відправка: RBAC, 409, ліміти 429, аудит без PII), випадаючі списки (повторний клік згортає, один відкритий, вибір → change / dirty, клавіатура), сторінка 404 (шлях лише як текст, noindex, швидкі дії), регресії незалежного аудиту (ін’єкція в посиланнях Markdown, slug, кроки runbook, керівні символи, тригер аудиту, підсвітка, інструменти, заголовки API, палітра), «Довідники» (маршрут, sitemap, прекеш, таблиця прав проти RBAC), аварійний вхід (404 без секрету, робота без Google, однаковий 401, ліміт спроб із IPv6 /64, ліміт аудиту невдач, 30-хвилинна сесія, аудит, прихованість), RBAC-матриця, життєвий цикл записів по ролях, BOLA / BFLA / BOPLA, ізоляція чернеток від публічних API, IAM (Joiner / Mover / Leaver, останній super_admin, анонімізація), сесії й аудит, OIDC (state, nonce, aud), чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 
@@ -149,10 +152,17 @@ wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 | `BREAK_GLASS_TOKEN_HASH` | Необовʼязковий: SHA-256 аварійного токена (див. «Аварійний вхід» нижче); не задано = вимкнено |
 | `GOOGLE_CLIENT_ID` | OAuth-клієнт Google (тип Web application) |
 | `GOOGLE_CLIENT_SECRET` | Секрет OAuth-клієнта Google |
+| `BREVO_API_KEY` | Необовʼязковий: ключ Brevo Transactional Email API (v3) для листів-запрошень; не задано = запрошення створюються без листа (у UI — «Скопіювати текст запрошення») |
 | `ALLOWED_ADMIN_EMAIL` | Лише bootstrap: Google-адреси (через `,` або `;`), які можуть стати першим `super_admin`, поки активного `super_admin` немає; решта входить тільки за запрошенням |
 
 Google-вхід вмикається, коли задані `GOOGLE_CLIENT_ID` і `GOOGLE_CLIENT_SECRET`; `SESSION_SECRET` більше не потрібен (сесії серверні) — старий секрет можна видалити: `npx wrangler secret delete SESSION_SECRET`. Redirect URI в Google Cloud Console:
 `https://opornyk.pp.ua/api/auth/google/callback` (Authorized JavaScript origin: `https://opornyk.pp.ua`) і `http://localhost:8787/api/auth/google/callback`.
+
+**Листи-запрошення (Brevo).** `POST /api/users` спершу створює користувача й пише аудит, а вже потім (якщо задано `BREVO_API_KEY`) надсилає лист через `POST https://api.brevo.com/v3/smtp/email` (чистий `fetch`, таймаут 8 с). Відповідь містить `email: { status: 'sent' | 'disabled' | 'failed' }`; збій Brevo ніколи не скасовує запрошення, а ключ і сире тіло відповіді Brevo нікуди не потрапляють. Повторна відправка: `POST /api/users/:id/resend-invite` (лише `super_admin`, лише для активних, які ще не входили; інакше `409`). Ліміти: 1 лист на людину за 5 хв, 20 на годину й 100 на добу на весь сайт (`429` + `Retry-After`), що значно нижче за 300/добу безкоштовного плану Brevo. В аудиті з'являються `user.invite_email_sent` / `user.invite_email_failed`, причому лише `target_id` і код причини, без email. Відправник за замовчуванням `support@opornyk.pp.ua` («Опорник»); перевизначити можна звичайними змінними `EMAIL_FROM` / `EMAIL_FROM_NAME`. Домен відправника має бути підтверджений у Brevo (SPF/DKIM).
+
+```bash
+npx wrangler secret put BREVO_API_KEY     # вимкнути: npx wrangler secret delete BREVO_API_KEY
+```
 
 Згенерувати випадкове значення: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
 

@@ -22,13 +22,14 @@ describe('Joiner: invite-only accounts', () => {
   it('super_admin invites by email + role; duplicates are 409; bad input 400; audit has no PII', async () => {
     const res = await as(owner, '/api/users', 'POST', { email: 'New.Writer@Example.com', role: 'author', displayName: 'Нова авторка' })
     expect(res.status).toBe(201)
-    expect(res.body.data).toMatchObject({ email: 'new.writer@example.com', role: 'author', status: 'active', lastLoginAt: null })
+    expect(res.body.data.user).toMatchObject({ email: 'new.writer@example.com', role: 'author', status: 'active', lastLoginAt: null })
+    expect(res.body.data.email).toEqual({ status: 'disabled' }) // no BREVO_API_KEY in tests: created, no mail
     expect((await as(owner, '/api/users', 'POST', { email: 'new.writer@example.com', role: 'editor' })).status).toBe(409)
     for (const body of [{ email: 'not-an-email', role: 'author' }, { email: 'a@b.cd', role: 'root' }, { email: 'a@b.cd', role: 'author', status: 'blocked' }, {}]) {
       expect((await as(owner, '/api/users', 'POST', body)).status, JSON.stringify(body)).toBe(400)
     }
     const audit = await one<{ meta: string; target_id: string }>("SELECT meta, target_id FROM audit_logs WHERE action = 'user.invite' ORDER BY id DESC")
-    expect(audit?.target_id).toBe(String(res.body.data.id))
+    expect(audit?.target_id).toBe(String(res.body.data.user.id))
     expect(audit?.meta).not.toMatch(/@|Нова/)
     const list = await as(owner, '/api/users')
     expect(list.body.data.items.map((u: { email: string }) => u.email)).toContain('new.writer@example.com')

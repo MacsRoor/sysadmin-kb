@@ -650,7 +650,7 @@ dialog::backdrop { background: rgb(17 24 39 / .35); }
 .tag-suggest li { padding: 8px 10px; border-radius: var(--r-sm); font: 13px var(--mono); color: var(--text); cursor: pointer; }
 .tag-suggest li:hover, .tag-suggest li[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
 /* users & sessions */
-.invite-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.invite-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
 .invite-form .small-note, .invite-form .error-text { grid-column: 1 / -1; margin: 0; }
 .user-list { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
 .user-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; }
@@ -734,3 +734,14 @@ dialog::backdrop { background: rgb(17 24 39 / .35); }
 .select-trigger:disabled { opacity: .55; cursor: not-allowed; }
 .gen-grid .select-trigger { height: 34px; }
 .user-actions .select-trigger { width: auto; min-width: 130px; height: 30px; }
+.invite-form .select-trigger { height: auto; padding-top: 7px; padding-bottom: 7px; line-height: normal; } /* same box as the neighbouring inputs */
+
+/* Invite result (admin-users.js): mail status + follow-up actions; pending-invite chip */
+.invite-result { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--bg-subtle); display: grid; gap: 8px; }
+.invite-result[hidden] { display: none; }
+.invite-result-text { margin: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.invite-result-text.t-ok { color: var(--ok-text, var(--text)); }
+.invite-result-text.t-ok::before { content: "✓ "; color: var(--ok); }
+.invite-result-text.t-warn::before { content: "⚠ "; color: var(--warn); }
+.invite-result-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.user-main > .chip-pending { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); }

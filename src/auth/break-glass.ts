@@ -76,8 +76,9 @@ export async function clientBucket(ip: string, key: string): Promise<string> {
   return `recovery:${toHex(await crypto.subtle.sign('HMAC', hmacKey, encoder.encode(clientKey(ip))))}`
 }
 
+/** Only the recovery buckets (`recovery:*`, `recovery-audit:*`): the table also holds the mail limits (longer windows). */
 const dropExpired = (db: D1Database, now: number) =>
-  db.prepare('DELETE FROM auth_throttle WHERE window_start <= ?').bind(isoSeconds(now - RECOVERY_WINDOW_SECONDS * 1000))
+  db.prepare("DELETE FROM auth_throttle WHERE bucket LIKE 'recovery%' AND window_start <= ?").bind(isoSeconds(now - RECOVERY_WINDOW_SECONDS * 1000))
 
 const bump = (db: D1Database, bucket: string, now: number) =>
   db.prepare(`INSERT INTO auth_throttle (bucket, window_start, attempts) VALUES (?, ?, 1)

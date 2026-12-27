@@ -130,3 +130,23 @@ export function addNoindex(content = 'noindex') {
   document.head.append(meta)
   return () => meta.remove()
 }
+
+/**
+ * Builds an element from DOM nodes only (strict CSP, no markup strings): `attrs.class` → className, `attrs.text` →
+ * textContent, everything else → setAttribute (null / undefined / false skipped, true → empty value). String
+ * children become text nodes, so untrusted values are never parsed as HTML. Event handlers are attached by the caller.
+ */
+export function h(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag)
+  for (const [name, value] of Object.entries(attrs)) {
+    if (value === null || value === undefined || value === false) continue
+    if (name === 'class') node.className = value
+    else if (name === 'text') node.textContent = value
+    else node.setAttribute(name, value === true ? '' : String(value))
+  }
+  node.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false))
+  return node
+}
+
+/** A link to another site: new tab, no opener, no Referer. */
+export const externalLink = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text)

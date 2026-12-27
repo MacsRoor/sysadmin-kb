@@ -3,7 +3,7 @@ import type { Actor } from '../rbac'
 /** Every action the CMS records. Unknown names can't be written (typo-safe, filterable in the UI). */
 export const AUDIT_ACTIONS = [
   'auth.login', 'auth.bootstrap', 'auth.logout', 'auth.denied', 'auth.break_glass_login', 'auth.break_glass_failed',
-  'user.invite', 'user.role', 'user.block', 'user.unblock', 'user.anonymize', 'user.sessions_revoke',
+  'user.invite', 'user.invite_email_sent', 'user.invite_email_failed', 'user.role', 'user.block', 'user.unblock', 'user.anonymize', 'user.sessions_revoke',
   'session.revoke', 'session.revoke_others',
   'entry.create', 'entry.update', 'entry.transition', 'entry.trash', 'entry.restore', 'entry.purge', 'entry.author',
 ] as const

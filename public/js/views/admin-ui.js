@@ -82,7 +82,7 @@ const ROLE_ABOUT = {
   contributor: 'готувати чернетки матеріалів і надсилати їх на перевірку',
   viewer: 'переглядати власні сеанси входу',
 }
-export const SUPPORT_EMAIL = 'support@opornyk.pp.ua'
+export const SUPPORT_EMAIL = 'support@opornyk.fyi'
 
 /**
  * Plain-text invitation to paste into a messenger (mirrors the mail; no tokens, no emergency-login hints).

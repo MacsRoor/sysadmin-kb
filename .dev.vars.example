@@ -5,7 +5,7 @@
 # Admin sign-in: "Sign in with Google" (enabled when the client id + secret are set)
 # Google Cloud Console -> APIs & Services -> Credentials -> OAuth client ID (Web application).
 # Authorized redirect URIs: http://localhost:8787/api/auth/google/callback
-#                           https://opornyk.pp.ua/api/auth/google/callback
+#                           https://opornyk.fyi/api/auth/google/callback
 GOOGLE_CLIENT_ID=REPLACE_ME.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=REPLACE_ME
 # Bootstrap only: the Google account(s) that may become the first super_admin while no active super_admin
@@ -26,6 +26,6 @@ BREAK_GLASS_TOKEN_HASH=
 MAILTRAP_API_TOKEN=
 # Optional region: unset / global -> send.api.mailtrap.io, eu -> send.api.eu.mailtrap.io (anything else = sending fails closed, no request)
 # MAILTRAP_REGION=eu
-# Optional plain vars (defaults: support@opornyk.pp.ua / Опорник)
-# EMAIL_FROM=support@opornyk.pp.ua
+# Optional plain vars (defaults: support@opornyk.fyi / Опорник)
+# EMAIL_FROM=support@opornyk.fyi
 # EMAIL_FROM_NAME=Опорник

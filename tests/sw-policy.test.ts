@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLEAR_API_MESSAGE, HEAL_COOLDOWN_MS, MAX_API_ENTRIES, canHeal, SHELL_ASSETS, apiCaches, cacheNames, classifyRequest, isCacheableResponse, keysToTrim, messageAction, missingAssets, staleCaches } from '../public/js/sw-policy.js'
 import { PRIVATE_PREFIXES } from '../src/http'
 
-const ORIGIN = 'https://opornyk.pp.ua'
+const ORIGIN = 'https://opornyk.fyi'
 const PUBLIC_DIR = new URL('../public/', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, PUBLIC_DIR), 'utf8')
 const get = (path: string, extra: Record<string, unknown> = {}) => classifyRequest({ method: 'GET', url: `${ORIGIN}${path}`, headers: {}, mode: 'cors', ...extra }, ORIGIN)
@@ -237,10 +237,10 @@ describe('page side: offline.js and api.js', () => {
     // @ts-expect-error plain JS module without types
     const { canUseServiceWorker, isOfflineError, offlineNoticeHtml, shouldShowOffline } = await import('../public/js/offline.js')
     const sw = { serviceWorker: {} }
-    expect(canUseServiceWorker(sw, { protocol: 'https:', hostname: 'opornyk.pp.ua' })).toBe(true)
+    expect(canUseServiceWorker(sw, { protocol: 'https:', hostname: 'opornyk.fyi' })).toBe(true)
     expect(canUseServiceWorker(sw, { protocol: 'http:', hostname: '127.0.0.1' })).toBe(true)
     expect(canUseServiceWorker(sw, { protocol: 'http:', hostname: 'example.com' })).toBe(false)
-    expect(canUseServiceWorker({}, { protocol: 'https:', hostname: 'opornyk.pp.ua' })).toBe(false)
+    expect(canUseServiceWorker({}, { protocol: 'https:', hostname: 'opornyk.fyi' })).toBe(false)
     expect(shouldShowOffline({ online: false, networkFailed: false })).toBe(true)
     expect(shouldShowOffline({ online: true, networkFailed: true })).toBe(true)
     expect(shouldShowOffline({ online: true, networkFailed: false })).toBe(false)

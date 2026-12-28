@@ -10,7 +10,7 @@ const env = {} as Env
 
 describe('HSTS on API responses', () => {
   it('is sent over https', async () => {
-    const response = await app.request('https://opornyk.pp.ua/api/health', {}, env)
+    const response = await app.request('https://opornyk.fyi/api/health', {}, env)
     expect(response.status).toBe(200)
     expect(response.headers.get('Strict-Transport-Security')).toBe(HSTS)
     expect(HSTS).toBe('max-age=31536000; includeSubDomains')
@@ -23,7 +23,7 @@ describe('HSTS on API responses', () => {
   })
 
   it('is also sent on API errors over https', async () => {
-    const response = await app.request('https://opornyk.pp.ua/api/nope', {}, env)
+    const response = await app.request('https://opornyk.fyi/api/nope', {}, env)
     expect(response.status).toBe(404)
     expect(response.headers.get('Strict-Transport-Security')).toBe(HSTS)
   })
@@ -45,7 +45,7 @@ describe('legal pages (DOM-built, no markup strings)', () => {
     expect(Object.keys(LEGAL_PAGES).sort()).toEqual(['privacy', 'terms'])
     for (const page of Object.keys(LEGAL_PAGES)) {
       const article = legalArticle(page) as FakeElement
-      expect(links(article).map((l) => l.href)).toContain('mailto:support@opornyk.pp.ua')
+      expect(links(article).map((l) => l.href)).toContain('mailto:support@opornyk.fyi')
       expect(article.querySelector('h1')).not.toBeNull()
       expect(article.querySelectorAll('img, script, iframe')).toHaveLength(0)
     }

@@ -3,7 +3,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v1.2.0** · прод: https://opornyk.pp.ua
+**v1.2.1** · прод: https://opornyk.fyi
 
 ## Можливості
 
@@ -138,7 +138,7 @@ public/
   js/offline.js               реєстрація SW, індикатор офлайну, очищення API-кешу після мутацій / виходу
   _headers                    CSP (+ worker-src / manifest-src), HSTS, Referrer/Permissions-Policy;
                               CSS/JS з `max-age=0, must-revalidate`, /sw.js з `no-cache`
-tests/                        518 тестів: листи-запрошення (одне https-посилання — кнопка, адреса чистим текстом, Mailtrap: вимкнено без токена, регіони global / eu і відмова на чужому, Bearer і JSON-тіло, екранування, 401 / 422 / 429, 500 / таймаут, повторна відправка: RBAC, 409, ліміти 429, аудит без PII), випадаючі списки (повторний клік згортає, один відкритий, вибір → change / dirty, клавіатура), сторінка 404 (шлях лише як текст, noindex, швидкі дії), регресії незалежного аудиту (ін’єкція в посиланнях Markdown, slug, кроки runbook, керівні символи, тригер аудиту, підсвітка, інструменти, заголовки API, палітра), «Довідники» (маршрут, sitemap, прекеш, таблиця прав проти RBAC), аварійний вхід (404 без секрету, робота без Google, однаковий 401, ліміт спроб із IPv6 /64, ліміт аудиту невдач, 30-хвилинна сесія, аудит, прихованість), RBAC-матриця, життєвий цикл записів по ролях, BOLA / BFLA / BOPLA, ізоляція чернеток від публічних API, IAM (Joiner / Mover / Leaver, останній super_admin, анонімізація), сесії й аудит, OIDC (state, nonce, aud), чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
+tests/                        523 тести: єдиний домен opornyk.fyi (жодних згадок старого домену в репозиторії, маршрут лише на opornyk.fyi), листи-запрошення (одне https-посилання — кнопка, адреса чистим текстом, Mailtrap: вимкнено без токена, регіони global / eu і відмова на чужому, Bearer і JSON-тіло, екранування, 401 / 422 / 429, 500 / таймаут, повторна відправка: RBAC, 409, ліміти 429, аудит без PII), випадаючі списки (повторний клік згортає, один відкритий, вибір → change / dirty, клавіатура), сторінка 404 (шлях лише як текст, noindex, швидкі дії), регресії незалежного аудиту (ін’єкція в посиланнях Markdown, slug, кроки runbook, керівні символи, тригер аудиту, підсвітка, інструменти, заголовки API, палітра), «Довідники» (маршрут, sitemap, прекеш, таблиця прав проти RBAC), аварійний вхід (404 без секрету, робота без Google, однаковий 401, ліміт спроб із IPv6 /64, ліміт аудиту невдач, 30-хвилинна сесія, аудит, прихованість), RBAC-матриця, життєвий цикл записів по ролях, BOLA / BFLA / BOPLA, ізоляція чернеток від публічних API, IAM (Joiner / Mover / Leaver, останній super_admin, анонімізація), сесії й аудит, OIDC (state, nonce, aud), чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 
@@ -156,9 +156,9 @@ wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 | `ALLOWED_ADMIN_EMAIL` | Лише bootstrap: Google-адреси (через `,` або `;`), які можуть стати першим `super_admin`, поки активного `super_admin` немає; решта входить тільки за запрошенням |
 
 Google-вхід вмикається, коли задані `GOOGLE_CLIENT_ID` і `GOOGLE_CLIENT_SECRET`; `SESSION_SECRET` більше не потрібен (сесії серверні) — старий секрет можна видалити: `npx wrangler secret delete SESSION_SECRET`. Redirect URI в Google Cloud Console:
-`https://opornyk.pp.ua/api/auth/google/callback` (Authorized JavaScript origin: `https://opornyk.pp.ua`) і `http://localhost:8787/api/auth/google/callback`.
+`https://opornyk.fyi/api/auth/google/callback` (Authorized JavaScript origin: `https://opornyk.fyi`) і `http://localhost:8787/api/auth/google/callback`.
 
-**Листи-запрошення (Mailtrap).** `POST /api/users` спершу створює користувача й пише аудит, а вже потім (якщо задано `MAILTRAP_API_TOKEN`) надсилає лист через Mailtrap Email Sending API: `POST https://send.api.mailtrap.io/api/send` (або `https://send.api.eu.mailtrap.io/api/send` при `MAILTRAP_REGION=eu`; будь-яке інше значення означає `failed` / `config` без запиту). Це чистий `fetch` з `Authorization: Bearer …` і таймаутом 8 с. Відповідь містить `email: { status: 'sent' | 'disabled' | 'failed' }`; збій Mailtrap ніколи не скасовує запрошення, а токен і сире тіло відповіді Mailtrap нікуди не потрапляють. Повторна відправка: `POST /api/users/:id/resend-invite` (лише `super_admin`, лише для активних, які ще не входили; інакше `409`). Ліміти: 1 лист на людину за 5 хв (невдала спроба знімає ліміт, тож «Повторити» працює одразу), 20 на годину й 100 на добу на весь сайт (`429` + `Retry-After`). Це з запасом нижче за Mailtrap Free: 150 / добу (жорсткий ліміт), 150 / год і 4 000 / міс, бо 100 / добу дає ≤ 3 100 / міс. В аудиті з'являються `user.invite_email_sent` / `user.invite_email_failed`, причому лише `target_id` і код причини, без email. Відправник за замовчуванням `support@opornyk.pp.ua` («Опорник»), `Reply-To` — `support@opornyk.pp.ua`; перевизначити відправника можна звичайними змінними `EMAIL_FROM` / `EMAIL_FROM_NAME`. Домен відправника має бути підтверджений у Mailtrap (SPF/DKIM/DMARC). На Free click tracking вимкнено, а open tracking варто вимкнути в налаштуваннях домену: тоді кнопка в листі веде прямо на `https://opornyk.pp.ua/admin`.
+**Листи-запрошення (Mailtrap).** `POST /api/users` спершу створює користувача й пише аудит, а вже потім (якщо задано `MAILTRAP_API_TOKEN`) надсилає лист через Mailtrap Email Sending API: `POST https://send.api.mailtrap.io/api/send` (або `https://send.api.eu.mailtrap.io/api/send` при `MAILTRAP_REGION=eu`; будь-яке інше значення означає `failed` / `config` без запиту). Це чистий `fetch` з `Authorization: Bearer …` і таймаутом 8 с. Відповідь містить `email: { status: 'sent' | 'disabled' | 'failed' }`; збій Mailtrap ніколи не скасовує запрошення, а токен і сире тіло відповіді Mailtrap нікуди не потрапляють. Повторна відправка: `POST /api/users/:id/resend-invite` (лише `super_admin`, лише для активних, які ще не входили; інакше `409`). Ліміти: 1 лист на людину за 5 хв (невдала спроба знімає ліміт, тож «Повторити» працює одразу), 20 на годину й 100 на добу на весь сайт (`429` + `Retry-After`). Це з запасом нижче за Mailtrap Free: 150 / добу (жорсткий ліміт), 150 / год і 4 000 / міс, бо 100 / добу дає ≤ 3 100 / міс. В аудиті з'являються `user.invite_email_sent` / `user.invite_email_failed`, причому лише `target_id` і код причини, без email. Відправник за замовчуванням `support@opornyk.fyi` («Опорник»), `Reply-To` — `support@opornyk.fyi`; перевизначити відправника можна звичайними змінними `EMAIL_FROM` / `EMAIL_FROM_NAME`. Домен відправника має бути підтверджений у Mailtrap (SPF/DKIM/DMARC). На Free click tracking вимкнено, а open tracking варто вимкнути в налаштуваннях домену: тоді кнопка в листі веде прямо на `https://opornyk.fyi/admin`.
 
 ```bash
 npx wrangler secret put MAILTRAP_API_TOKEN     # вимкнути: npx wrangler secret delete MAILTRAP_API_TOKEN
@@ -222,7 +222,7 @@ npx wrangler secret put GOOGLE_CLIENT_ID    # і решта секретів з 
 ```bash
 npm run typecheck && npm test
 npx wrangler deploy
-curl -s https://opornyk.pp.ua/api/health     # {"ok":true,"version":"<нова версія>"}
+curl -s https://opornyk.fyi/api/health     # {"ok":true,"version":"<нова версія>"}
 ```
 
 Реліз із новою міграцією (наприклад, `0002_rbac.sql` у v0.8.0): спочатку бекап (нижче), потім
@@ -271,9 +271,9 @@ npx wrangler d1 time-travel restore sysadmin-kb --timestamp=2026-12-26T10:00:00Z
 ```bash
 npx wrangler deployments list                       # знайти попередню версію
 npx wrangler rollback <VERSION_ID> --message "rollback: <причина>"
-curl -s https://opornyk.pp.ua/api/health            # version — попередня
-curl -sI https://opornyk.pp.ua/ | grep -iE "^HTTP|strict-transport|content-security"
-curl -s https://opornyk.pp.ua/ | grep -o 'brand-tag">v[0-9.]*'
+curl -s https://opornyk.fyi/api/health            # version — попередня
+curl -sI https://opornyk.fyi/ | grep -iE "^HTTP|strict-transport|content-security"
+curl -s https://opornyk.fyi/ | grep -o 'brand-tag">v[0-9.]*'
 ```
 
 Service Worker має `VERSION` у `sw.js`, тож після відкату браузери самі встановлять попередню версію

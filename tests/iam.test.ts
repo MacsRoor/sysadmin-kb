@@ -219,7 +219,7 @@ describe('private responses are never cacheable', () => {
   ])('%s → private, no-store (also on 401 / 403), with CSP and nosniff', async (path) => {
     const viewer = await signIn(env, 'viewer')
     for (const res of [
-      await app.request(`https://opornyk.pp.ua${path}`, {}, env),
+      await app.request(`https://opornyk.fyi${path}`, {}, env),
       await call(env, path, { cookie: viewer.cookie }),
       await call(env, path, { cookie: owner.cookie }),
     ]) {
@@ -227,7 +227,7 @@ describe('private responses are never cacheable', () => {
       expect(res.headers.get('content-security-policy')).toContain("default-src 'none'")
       expect(res.headers.get('x-content-type-options')).toBe('nosniff')
     }
-    const https = await app.request(`https://opornyk.pp.ua${path}`, {}, env)
+    const https = await app.request(`https://opornyk.fyi${path}`, {}, env)
     expect(https.headers.get('strict-transport-security')).toMatch(/max-age=/)
   })
 

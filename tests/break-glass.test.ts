@@ -279,7 +279,7 @@ describe('break-glass: hidden from every public surface', () => {
 
   it('the service worker never touches the recovery API, whatever the method', () => {
     for (const method of ['GET', 'POST']) {
-      expect(classifyRequest({ method, url: 'https://opornyk.pp.ua/api/auth/recovery', headers: {}, mode: 'cors' }, 'https://opornyk.pp.ua')).toBe('bypass')
+      expect(classifyRequest({ method, url: 'https://opornyk.fyi/api/auth/recovery', headers: {}, mode: 'cors' }, 'https://opornyk.fyi')).toBe('bypass')
     }
   })
 })

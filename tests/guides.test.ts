@@ -9,7 +9,7 @@ import { SHELL_ASSETS, classifyRequest } from '../public/js/sw-policy.js'
 import { GUIDES_UPDATED, sitemapUrls } from '../src/routes/seo'
 import { MATRIX, PERMISSIONS, ROLES as SERVER_ROLES } from '../src/rbac'
 
-const ORIGIN = 'https://opornyk.pp.ua'
+const ORIGIN = 'https://opornyk.fyi'
 const read = (file: string) => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8')
 const click = { button: 0, defaultPrevented: false, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }
 const link = (href: string) => ({ getAttribute: (name: string) => (name === 'href' ? href : null), hasAttribute: () => false })

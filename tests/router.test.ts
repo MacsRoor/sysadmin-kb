@@ -7,7 +7,7 @@ import { TOOL_IDS, entryPath, legacyHashUrl, matchRoute, normalizePath, shouldIn
 import { classifyRequest } from '../public/js/sw-policy.js'
 import { TOOL_IDS as SITEMAP_TOOLS } from '../src/routes/seo'
 
-const ORIGIN = 'https://opornyk.pp.ua'
+const ORIGIN = 'https://opornyk.fyi'
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
 describe('clean URL routes', () => {
@@ -86,7 +86,7 @@ describe('link interception (SPA navigation without reload)', () => {
   })
 
   it('leaves external sites, anchors, files and the API to the browser', () => {
-    for (const href of ['https://example.com/', '//evil.example/entry/x', 'mailto:support@opornyk.pp.ua', '#main', '', null,
+    for (const href of ['https://example.com/', '//evil.example/entry/x', 'mailto:support@opornyk.fyi', '#main', '', null,
       '/sitemap.xml', '/robots.txt', '/api/health', '/sw.js', 'javascript:alert(1)']) {
       expect(shouldIntercept(click(), link(href), ORIGIN), String(href)).toBe(false)
     }

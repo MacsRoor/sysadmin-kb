@@ -91,7 +91,7 @@ describe('incident report export', () => {
 
   it('includes local + UTC time, steps, note, variables and the runbook link', () => {
     const report = buildReport(entry, { startedAt: t0, stoppedAt: t0 + 90_000, checked: { 1: t0 + 60_000 }, note: 'Перезапустили sshd.\nПричина: OOM.' }, t0 + 120_000, {
-      url: 'https://opornyk.pp.ua/#/e/runbook-ssh',
+      url: 'https://opornyk.fyi/#/e/runbook-ssh',
       vars: [{ name: 'host', value: 'db1' }],
     })
     expect(report).toContain('### Інцидент: SSH down')
@@ -103,7 +103,7 @@ describe('incident report export', () => {
     expect(report).toContain('- [ ] console')
     expect(report).toContain('#### Нотатка інженера\nПерезапустили sshd.\nПричина: OOM.')
     expect(report).toContain('- `host` = `db1`')
-    expect(report).toContain('Runbook: https://opornyk.pp.ua/#/e/runbook-ssh')
+    expect(report).toContain('Runbook: https://opornyk.fyi/#/e/runbook-ssh')
   })
 
   it('omits empty sections and never breaks without a start time', () => {

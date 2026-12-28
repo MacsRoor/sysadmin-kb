@@ -67,17 +67,17 @@ describe('invite mail content', () => {
     expect(html).toMatch(/<ol\b[\s\S]*Відкрийте адмін-панель[\s\S]*«Увійти через Google»[\s\S]*<\/ol>/)
   })
 
-  it('the manual address is not a link, cannot be auto-linked, and copies as exactly https://opornyk.pp.ua/admin', () => {
+  it('the manual address is not a link, cannot be auto-linked, and copies as exactly https://opornyk.fyi/admin', () => {
     const { html } = inviteEmail({ role: 'author' })
     const block = /<!--admin-url-->([\s\S]*?)<!--\/admin-url-->/.exec(html)?.[1] ?? ''
     expect(block).not.toBe('')
     expect(block).not.toMatch(/<a\b/i)
     expect(block).toMatch(/ui-monospace, SFMono-Regular, Menlo, Consolas, monospace/)
     expect(block).not.toContain('https://') // split by neutral spans, so no autolinker sees a URL
-    expect(block).not.toContain('opornyk.pp.ua')
+    expect(block).not.toContain('opornyk.fyi')
     const copied = stripTags(block).replace(/\s+/g, '')
     expect(copied).toBe(ADMIN_URL)
-    expect(copied).toBe('https://opornyk.pp.ua/admin')
+    expect(copied).toBe('https://opornyk.fyi/admin')
     expect(html).not.toMatch(INVISIBLE) // no zero-width tricks anywhere in the mail
     expect(stripTags(html)).toContain('Або скопіюйте адресу вище та відкрийте її в браузері.')
     expect(stripTags(html)).not.toMatch(/перенаправлення/)
@@ -92,7 +92,7 @@ describe('invite mail content', () => {
     expect(html).toContain('Вітаємо, &lt;b&gt;Олена&lt;/b&gt;!')
     expect(html).not.toContain('<b>Олена')
     expect(text).toContain('Вітаємо, <b>Олена</b>!') // plain text is not HTML: shown literally, never rendered
-    expect(text).toMatch(/1\. Відкрийте адмін-панель: https:\/\/opornyk\.pp\.ua\/admin\n2\. Натисніть «Увійти через Google»/)
+    expect(text).toMatch(/1\. Відкрийте адмін-панель: https:\/\/opornyk\.fyi\/admin\n2\. Натисніть «Увійти через Google»/)
     expect(text).toContain('Роль: Редактор')
     expect(text).toContain(SUPPORT_EMAIL)
     expect(text).not.toMatch(INVISIBLE)
@@ -137,9 +137,9 @@ describe('Mailtrap transport (sendInviteEmail)', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal)
     const body = JSON.parse(String(init.body))
     expect(Object.keys(body).sort()).toEqual(['category', 'from', 'headers', 'html', 'subject', 'text', 'to'])
-    expect(body.from).toEqual({ email: 'support@opornyk.pp.ua', name: 'Опорник' })
+    expect(body.from).toEqual({ email: 'support@opornyk.fyi', name: 'Опорник' })
     expect(body.to).toEqual([{ email: 'new@example.com', name: '<b>Олена</b>' }]) // a JSON field, not markup
-    expect(body.headers).toEqual({ 'Reply-To': 'support@opornyk.pp.ua' })
+    expect(body.headers).toEqual({ 'Reply-To': 'support@opornyk.fyi' })
     expect(body.category).toBe('invite')
     expect(body.subject).toBe('Запрошення до адмін-панелі Опорник')
     expect(body.html).toContain('Вітаємо, &lt;b&gt;Олена&lt;/b&gt;!')
@@ -153,8 +153,8 @@ describe('Mailtrap transport (sendInviteEmail)', () => {
   })
 
   it('EMAIL_FROM / EMAIL_FROM_NAME override the sender; junk falls back to the defaults', () => {
-    expect(sender(env({ EMAIL_FROM: 'noreply@opornyk.pp.ua', EMAIL_FROM_NAME: 'Опорник CMS' }))).toEqual({ email: 'noreply@opornyk.pp.ua', name: 'Опорник CMS' })
-    expect(sender(env({ EMAIL_FROM: 'not an address\r\nBcc: x', EMAIL_FROM_NAME: '\r\n' }))).toEqual({ email: 'support@opornyk.pp.ua', name: 'Опорник' })
+    expect(sender(env({ EMAIL_FROM: 'noreply@opornyk.fyi', EMAIL_FROM_NAME: 'Опорник CMS' }))).toEqual({ email: 'noreply@opornyk.fyi', name: 'Опорник CMS' })
+    expect(sender(env({ EMAIL_FROM: 'not an address\r\nBcc: x', EMAIL_FROM_NAME: '\r\n' }))).toEqual({ email: 'support@opornyk.fyi', name: 'Опорник' })
   })
 
   it('401 / 400 / 403 / 422 / 429 / 5xx / network / timeout → failed with a short code; never throws, never echoes the token or body', async () => {
@@ -375,10 +375,10 @@ describe('admin UI: invite status and copyable text', () => {
   it('copyable invitation: role, the sign-in link of this site, support; no secrets; control chars dropped', async () => {
     // @ts-expect-error plain JS module without types
     const { inviteText } = await import('../public/js/views/admin-ui.js')
-    const text = inviteText({ role: 'editor', displayName: 'Олена\r\nBcc: x' }, 'https://opornyk.pp.ua')
+    const text = inviteText({ role: 'editor', displayName: 'Олена\r\nBcc: x' }, 'https://opornyk.fyi')
     expect(text).toContain('Вітаємо, Олена Bcc: x!')
     expect(text).toContain('Роль: Редактор')
-    expect(text).toContain('https://opornyk.pp.ua/admin')
+    expect(text).toContain('https://opornyk.fyi/admin')
     expect(text).toContain(SUPPORT_EMAIL)
     expect(text).not.toMatch(/\r|recovery|аварійн|token|токен/i)
   })
@@ -387,7 +387,7 @@ describe('admin UI: invite status and copyable text', () => {
     expect(read('public/js/views/admin-users.js')).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/)
     // @ts-expect-error plain JS module without types
     const { classifyRequest } = await import('../public/js/sw-policy.js')
-    const origin = 'https://opornyk.pp.ua'
+    const origin = 'https://opornyk.fyi'
     for (const [method, path] of [['GET', '/api/users'], ['POST', '/api/users'], ['POST', '/api/users/7/resend-invite']]) {
       expect(classifyRequest({ method, url: `${origin}${path}`, headers: {}, mode: 'cors' }, origin), `${method} ${path}`).toBe('bypass')
     }

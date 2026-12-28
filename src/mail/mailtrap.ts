@@ -1,7 +1,7 @@
 // Mailtrap Email Sending API (live sending) over plain fetch (no SDK). Fail-safe by design: never throws, never leaks
 // the API token or Mailtrap's raw response — callers get a status + a short reason code they may store in the audit log.
 // Mailtrap Free: click tracking is off and open tracking can be turned off per domain, so the invite's button keeps the
-// direct https://opornyk.pp.ua/admin link.
+// direct https://opornyk.fyi/admin link.
 import type { Role } from '../rbac'
 import { EMAIL_FROM_DEFAULT, EMAIL_FROM_NAME_DEFAULT, SUPPORT_EMAIL } from '../site'
 import type { Env } from '../types'

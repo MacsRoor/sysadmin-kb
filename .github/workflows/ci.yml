@@ -1,0 +1,64 @@
+# Checks every push to main and every PR: types, the full test suite and a dry-run Worker build.
+# No secrets and no deploy: production releases stay manual (`npx wrangler deploy`).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per branch / PR: a newer push cancels the older run, except on main where every commit is checked.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    name: typecheck, tests, dry-run build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22' # wrangler / miniflare need >= 22.19
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tests
+        run: npm test
+
+      - name: Dry-run Worker build
+        run: npx wrangler deploy --dry-run --outdir /tmp/dist
+
+      - name: Repository hygiene
+        run: |
+          set -euo pipefail
+          status=0
+          forbidden=$(git ls-files | grep -E '^(\.dev\.vars(\..+)?|\.wrangler/.*|backups/.*|legacy/.*|\.restore-test/.*)$' | grep -vx '\.dev\.vars\.example' || true)
+          if [ -n "$forbidden" ]; then
+            echo "::error::Local-only files are tracked:"; echo "$forbidden"; status=1
+          fi
+          logs=$(git grep -n 'console\.log' -- src public/js || true)
+          if [ -n "$logs" ]; then
+            echo "::error::console.log found in src/ or public/js/:"; echo "$logs"; status=1
+          fi
+          [ "$status" -eq 0 ] && echo "Repository hygiene: OK"
+          exit "$status"

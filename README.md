@@ -3,7 +3,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v1.2.1** · прод: https://opornyk.fyi
+**v1.2.1** · прод: https://opornyk.fyi · [![CI](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml)
 
 ## Можливості
 
@@ -204,6 +204,15 @@ npm run dev                         # http://localhost:8787
 
 Перевірки: `npm run typecheck`, `npm test`, `npm run coverage`.
 Після зміни `seed/content/*.md` — `npm run seed:build`.
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) перевіряє кожен push у `main`, кожен pull request у `main` і ручний запуск
+(`workflow_dispatch`): `npm ci` на Node.js 22 → `npm run typecheck` → `npm test` (усі тести, включно з доменом,
+прекешем `sw.js` і синхронністю версій) → `npx wrangler deploy --dry-run` → гігієна репозиторію (у git немає
+`.dev.vars`, `.wrangler/`, `backups/`, `legacy/`, а в `src/` і `public/js/` немає `console.log`).
+Права лише `contents: read`, секретів немає, нові push у ту саму гілку чи PR скасовують старий прогін (окрім `main`).
+CI **нічого не деплоїть**: реліз на Cloudflare лишається ручним (розділ нижче).
 
 ## Деплой
 

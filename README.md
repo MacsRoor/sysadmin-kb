@@ -208,7 +208,7 @@ npm run dev                         # http://localhost:8787
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) перевіряє кожен push у `main`, кожен pull request у `main` і ручний запуск
-(`workflow_dispatch`): `npm ci` на Node.js 22 → `npm run typecheck` → `npm test` (усі тести, включно з доменом,
+(`workflow_dispatch`): `npm ci` на Node.js 22 з npm 11.20 (тим самим, що пише `package-lock.json`) → `npm run typecheck` → `npm test` (усі тести, включно з доменом,
 прекешем `sw.js` і синхронністю версій) → `npx wrangler deploy --dry-run` → гігієна репозиторію (у git немає
 `.dev.vars`, `.wrangler/`, `backups/`, `legacy/`, а в `src/` і `public/js/` немає `console.log`).
 Права лише `contents: read`, секретів немає, нові push у ту саму гілку чи PR скасовують старий прогін (окрім `main`).

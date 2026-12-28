@@ -36,6 +36,11 @@ jobs:
           node-version: '22' # wrangler / miniflare need >= 22.19
           cache: npm
 
+      # package-lock.json is written by npm 11.20: older npm (10.x bundled with Node 22, early 11.x) mis-resolves
+      # wrangler's optional `vitest` peer and rejects the lockfile as out of sync.
+      - name: Use the npm that wrote package-lock.json
+        run: npm install -g npm@11.20.0
+
       - name: Install dependencies
         run: npm ci
 

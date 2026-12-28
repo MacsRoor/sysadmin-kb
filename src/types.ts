@@ -17,8 +17,10 @@ export interface Env {
    * not exist (POST /api/auth/recovery answers 404). The token itself is never stored anywhere.
    */
   BREAK_GLASS_TOKEN_HASH?: string
-  /** Optional secret: Brevo transactional API key. Unset/empty → invites are created, no mail is sent ('disabled'). */
-  BREVO_API_KEY?: string
+  /** Optional secret: Mailtrap Email Sending API token. Unset/empty → invites are created, no mail is sent ('disabled'). */
+  MAILTRAP_API_TOKEN?: string
+  /** Optional plain var: Mailtrap region, unset / "global" or "eu"; anything else → mail fails closed ('config'). */
+  MAILTRAP_REGION?: string
   /** Optional plain vars: sender address / name of invite mail (defaults in src/site.ts). */
   EMAIL_FROM?: string
   EMAIL_FROM_NAME?: string

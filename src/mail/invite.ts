@@ -1,6 +1,6 @@
 // The invitation mail: Ukrainian, plain text + table/inline-styled HTML (mail clients ignore <style>; no web fonts,
-// no images). Only the button is an https:// link (Brevo may wrap it in a tracking redirect); the address is shown
-// as plain copyable text.
+// no images). The button is the only https:// link (straight to /admin, no tracking redirect on Mailtrap Free); the
+// address is also shown as plain copyable text.
 // Every variable is HTML-escaped. No tokens, no session data, no mention of the emergency login — only the public
 // sign-in page, the role and the support address.
 import type { Role } from '../rbac'
@@ -38,9 +38,9 @@ const FONT = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
 /**
- * The address as plain, non-clickable text. Brevo (Free plan) rewrites every https:// link into its click-tracking
- * redirect, and mail clients auto-link anything that looks like a URL. Neutral <span>s around "//" and the dots
- * break that pattern for both, while a selection still copies exactly the original string (no zero-width chars).
+ * The address as plain, non-clickable text. Mail clients auto-link anything that looks like a URL (and a delivery
+ * service could rewrite such links). Neutral <span>s around "//" and the dots break that pattern, while a selection
+ * still copies exactly the original string (no zero-width chars).
  */
 export function unlinkableUrl(url: string): string {
   const { protocol, host, pathname, search } = new URL(url)
@@ -104,7 +104,7 @@ export function inviteEmail({ role, displayName = '' }: { role: Role; displayNam
 </td></tr>
 <tr><td style="padding:12px 28px 20px;">
 <!--admin-url--><div style="font:14px/1.5 ${MONO};color:#111827;background:#f8fafc;border:1px solid #e5e7eb;border-radius:4px;padding:10px 12px;word-break:break-all;">${unlinkableUrl(ADMIN_URL)}</div><!--/admin-url-->
-<div style="font:12px/1.5 ${FONT};color:#6b7280;padding-top:8px;">Якщо не бажаєте переходити за кнопкою (поштовий сервіс доставки може додавати технічне перенаправлення), просто скопіюйте адресу вище в браузер.</div>
+<div style="font:12px/1.5 ${FONT};color:#6b7280;padding-top:8px;">Або скопіюйте адресу вище та відкрийте її в браузері.</div>
 </td></tr>
 <tr><td style="padding:14px 28px 22px;border-top:1px solid #e5e7eb;font:12.5px/1.6 ${FONT};color:#6b7280;">
 Питання? Пишіть на <a href="mailto:${e(SUPPORT_EMAIL)}" style="color:#2563eb;">${e(SUPPORT_EMAIL)}</a>.<br>

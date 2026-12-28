@@ -55,13 +55,13 @@ describe('legal pages (DOM-built, no markup strings)', () => {
     expect(links(legalArticle('terms')).map((l) => l.href)).toContain('/privacy')
   })
 
-  it('/privacy links the official Cloudflare (privacy + cookies), Google and Brevo policies: https, new tab, noopener noreferrer', async () => {
+  it('/privacy links the official Cloudflare (privacy + cookies), Google and Mailtrap policies: https, new tab, noopener noreferrer', async () => {
     const { PROVIDER_POLICIES, legalArticle } = await load()
     expect(Object.values(PROVIDER_POLICIES)).toEqual([
       'https://www.cloudflare.com/privacypolicy/',
       'https://www.cloudflare.com/cookie-policy/',
       'https://policies.google.com/privacy?hl=uk',
-      'https://www.brevo.com/legal/privacypolicy/',
+      'https://mailtrap.io/privacy/',
     ])
     const privacy = links(legalArticle('privacy'))
     for (const url of Object.values(PROVIDER_POLICIES)) {
@@ -79,15 +79,16 @@ describe('legal pages (DOM-built, no markup strings)', () => {
         } else expect(l.target).toBeNull()
       }
     }
-    expect(links(legalArticle('terms')).map((l) => l.href)).toEqual(expect.arrayContaining([PROVIDER_POLICIES.cloudflarePrivacy, PROVIDER_POLICIES.googlePrivacy, PROVIDER_POLICIES.brevoPrivacy]))
+    expect(links(legalArticle('terms')).map((l) => l.href)).toEqual(expect.arrayContaining([PROVIDER_POLICIES.cloudflarePrivacy, PROVIDER_POLICIES.googlePrivacy, PROVIDER_POLICIES.mailtrapPrivacy]))
   })
 
-  it('the Brevo section says honestly what goes there and why; the module has no innerHTML', async () => {
+  it('the Mailtrap section says honestly what goes there and why; the module has no innerHTML', async () => {
     const { legalArticle } = await load()
     const text = (legalArticle('privacy') as FakeElement).textContent
-    expect(text).toMatch(/Листи-запрошення \(Brevo\)/)
-    expect(text).toMatch(/виключно для доставки сервісного листа/)
-    expect(text).toMatch(/власні технічні механізми обліку доставки й переходів/)
+    expect(text).toMatch(/Листи-запрошення \(Mailtrap\)/)
+    expect(text).toMatch(/виключно для доставки сервісного листа-запрошення/)
+    expect(text).toMatch(/не відстежуємо відкриття листів і не переписуємо посилань/)
+    expect(text).toMatch(/до 3 днів/)
     expect(text).toContain('Актуально на 28 грудня 2026 р.')
     const source = readFileSync(new URL('../public/js/views/legal.js', import.meta.url), 'utf8')
     expect(source).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/)

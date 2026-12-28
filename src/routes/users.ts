@@ -5,7 +5,7 @@ import {
   LastOwnerError, UserConflictError, anonymizeUser, createUser, findUserById, listUsers, setUserRole, setUserStatus, type User,
 } from '../db/users'
 import { jsonError, ok } from '../http'
-import { mailEnabled, sendInviteEmail, type MailResult } from '../mail/brevo'
+import { mailEnabled, sendInviteEmail, type MailResult } from '../mail/mailtrap'
 import { releaseInviteMail, reserveInviteMail } from '../mail/throttle'
 import { requirePermission } from '../middleware/auth'
 import { permissionsOf, type Actor } from '../rbac'
@@ -41,7 +41,7 @@ const isSelf = (actor: Actor, id: number) => actor.userId === id
 export const invitePending = (u: User) => u.status === 'active' && u.lastLoginAt === null
 
 /**
- * Invite mail for an already-created user: limits → Brevo → audit (`target_id` + reason code only).
+ * Invite mail for an already-created user: limits → Mailtrap → audit (`target_id` + reason code only).
  * Off (no key) = no attempt, no audit. A failed send gives the per-user slot back.
  */
 async function deliverInvite(c: Context<AppEnv>, user: User): Promise<MailResult | { ok: false; status: 'limited'; retryAfter: number }> {
@@ -58,7 +58,7 @@ async function deliverInvite(c: Context<AppEnv>, user: User): Promise<MailResult
   return !slot.ok ? { ok: false, status: 'limited', retryAfter: slot.retryAfter } : result
 }
 
-/** What the UI gets: status (+ a short reason code on failure). Never the key or Brevo's body. */
+/** What the UI gets: status (+ a short reason code on failure). Never the token or Mailtrap's body. */
 const emailView = (r: Awaited<ReturnType<typeof deliverInvite>>) =>
   r.status === 'limited' ? { status: 'failed' as const, reason: 'rate_limited' } : r.status === 'failed' ? { status: r.status, reason: r.reason } : { status: r.status }
 
@@ -83,7 +83,7 @@ userRoutes.post('/', async (c) => {
     throw error
   }
   await auditStatement(c.env.DB, c.get('actor'), 'user.invite', { type: 'user', id: user.id }, { role: user.role }).run()
-  // The account exists from here on, whatever happens to the mail (Brevo down, timeout, limits).
+  // The account exists from here on, whatever happens to the mail (Mailtrap down, timeout, limits).
   const email = emailView(await deliverInvite(c, user))
   return ok(c, { user: view(user), email }, undefined, 201) // `email` = delivery state; the address is user.email
 })

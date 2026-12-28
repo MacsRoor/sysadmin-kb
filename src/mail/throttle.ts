@@ -1,6 +1,7 @@
 // Invite-mail limits in the shared `auth_throttle` table (fixed windows, atomic upserts — no read-then-write race):
 // - per user: 1 delivered invite per 5 minutes (a failed send releases the slot, so «Повторити» works at once);
-// - site-wide: 20 per hour and 100 per day, far below Brevo's free 300/day, so a stuck UI can't burn the quota.
+// - site-wide: 20 per hour and 100 per day. Mailtrap Free allows 150/day (hard limit), 150/hour and 4 000/month;
+//   100/day caps a month at ≤ 3 100, so a stuck UI or a burst of invites can never burn the provider quota.
 // Buckets hold only numeric user ids (no email / PII).
 import { isoSeconds } from '../db/sessions'
 

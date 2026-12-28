@@ -19,10 +19,13 @@ ALLOWED_ADMIN_EMAIL=you@gmail.com
 # Production: npx wrangler secret put BREAK_GLASS_TOKEN_HASH   ·   off again: npx wrangler secret delete BREAK_GLASS_TOKEN_HASH
 BREAK_GLASS_TOKEN_HASH=
 
-# Optional: invitation mail via Brevo Transactional Email API v3. Empty / unset = invites are created without a
-# mail (the admin UI offers "copy invitation text"). Brevo -> SMTP & API -> API keys. The sender domain must be
-# verified in Brevo. Production: npx wrangler secret put BREVO_API_KEY
-BREVO_API_KEY=
+# Optional: invitation mail via Mailtrap Email Sending API. Empty / unset = invites are created without a mail
+# (the admin UI offers "copy invitation text"). Mailtrap -> Sending Domains -> your domain -> Integration -> API
+# token. The sender domain must be verified (SPF/DKIM/DMARC); turn off open tracking in the domain settings.
+# Production: npx wrangler secret put MAILTRAP_API_TOKEN
+MAILTRAP_API_TOKEN=
+# Optional region: unset / global -> send.api.mailtrap.io, eu -> send.api.eu.mailtrap.io (anything else = sending fails closed, no request)
+# MAILTRAP_REGION=eu
 # Optional plain vars (defaults: support@opornyk.pp.ua / Опорник)
 # EMAIL_FROM=support@opornyk.pp.ua
 # EMAIL_FROM_NAME=Опорник

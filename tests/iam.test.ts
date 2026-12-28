@@ -23,7 +23,7 @@ describe('Joiner: invite-only accounts', () => {
     const res = await as(owner, '/api/users', 'POST', { email: 'New.Writer@Example.com', role: 'author', displayName: 'Нова авторка' })
     expect(res.status).toBe(201)
     expect(res.body.data.user).toMatchObject({ email: 'new.writer@example.com', role: 'author', status: 'active', lastLoginAt: null })
-    expect(res.body.data.email).toEqual({ status: 'disabled' }) // no BREVO_API_KEY in tests: created, no mail
+    expect(res.body.data.email).toEqual({ status: 'disabled' }) // no MAILTRAP_API_TOKEN in tests: created, no mail
     expect((await as(owner, '/api/users', 'POST', { email: 'new.writer@example.com', role: 'editor' })).status).toBe(409)
     for (const body of [{ email: 'not-an-email', role: 'author' }, { email: 'a@b.cd', role: 'root' }, { email: 'a@b.cd', role: 'author', status: 'blocked' }, {}]) {
       expect((await as(owner, '/api/users', 'POST', body)).status, JSON.stringify(body)).toBe(400)

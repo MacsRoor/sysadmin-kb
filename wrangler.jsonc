@@ -37,7 +37,7 @@
     { "name": "ADMIN_RATE_LIMIT", "namespace_id": "2002", "simple": { "limit": 60, "period": 60 } }
   ],
 
-  // Secrets (GOOGLE_*, ALLOWED_ADMIN_EMAIL, BREAK_GLASS_TOKEN_HASH, BREVO_API_KEY) via `wrangler secret put` (prod) / .dev.vars (local). Never here.
+  // Secrets (GOOGLE_*, ALLOWED_ADMIN_EMAIL, BREAK_GLASS_TOKEN_HASH, MAILTRAP_API_TOKEN; optional plain var MAILTRAP_REGION=global|eu) via `wrangler secret put` (prod) / .dev.vars (local). Never here.
 
   "observability": { "enabled": true }
 }

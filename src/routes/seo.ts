@@ -11,7 +11,7 @@ export const seoRoutes = new Hono<AppEnv>()
 export const TOOL_IDS = ['chmod', 'cidr', 'cron', 'systemd', 'nginx', 'commands', 'x509'] as const
 /** Last meaningful change of the static pages: tools (bump when a tool changes), guides and legal (= UPDATED in legal.js). */
 export const TOOLS_UPDATED = '2026-12-26'
-export const LEGAL_UPDATED = '2026-12-27'
+export const LEGAL_UPDATED = '2026-12-28'
 export const GUIDES_UPDATED = '2026-12-26'
 
 export const ROBOTS_CACHE = 'public, max-age=3600, s-maxage=86400'

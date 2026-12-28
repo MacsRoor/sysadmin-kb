@@ -87,7 +87,8 @@ describe('legal pages (DOM-built, no markup strings)', () => {
     const text = (legalArticle('privacy') as FakeElement).textContent
     expect(text).toMatch(/Листи-запрошення \(Brevo\)/)
     expect(text).toMatch(/виключно для доставки сервісного листа/)
-    expect(text).toContain('Актуально на 27 грудня 2026 р.')
+    expect(text).toMatch(/власні технічні механізми обліку доставки й переходів/)
+    expect(text).toContain('Актуально на 28 грудня 2026 р.')
     const source = readFileSync(new URL('../public/js/views/legal.js', import.meta.url), 'utf8')
     expect(source).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/)
   })

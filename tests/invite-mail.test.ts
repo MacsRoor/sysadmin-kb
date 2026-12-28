@@ -51,6 +51,50 @@ describe('invite mail content', () => {
     expect(text).not.toMatch(/\r|\nBcc/)
     expect(escapeHtml(`<a href="x">'&`)).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&amp;')
   })
+
+  // Brevo Free wraps every https:// <a> into its click-tracking redirect: only the button may be such a link.
+  const stripTags = (html: string) => html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&')
+  const anchors = (html: string) => [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attrs, inner]) => ({ href: /href="([^"]*)"/.exec(attrs)?.[1] ?? '', text: stripTags(inner).trim() }))
+  const INVISIBLE = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff]/
+
+  it('the button says «Відкрити адмін-панель» and is the only https:// link; support stays a mailto', () => {
+    const { html } = inviteEmail({ role: 'editor' })
+    const links = anchors(html)
+    expect(links.filter((a) => a.href.startsWith('https://'))).toEqual([{ href: ADMIN_URL, text: 'Відкрити адмін-панель' }])
+    expect(links.filter((a) => !a.href.startsWith('https://'))).toEqual([{ href: `mailto:${SUPPORT_EMAIL}`, text: SUPPORT_EMAIL }])
+    expect(links.some((a) => a.text.includes('Увійти через Google'))).toBe(false)
+    expect(html).toMatch(/<ol\b[\s\S]*Відкрийте адмін-панель[\s\S]*«Увійти через Google»[\s\S]*<\/ol>/)
+  })
+
+  it('the manual address is not a link, cannot be auto-linked, and copies as exactly https://opornyk.pp.ua/admin', () => {
+    const { html } = inviteEmail({ role: 'author' })
+    const block = /<!--admin-url-->([\s\S]*?)<!--\/admin-url-->/.exec(html)?.[1] ?? ''
+    expect(block).not.toBe('')
+    expect(block).not.toMatch(/<a\b/i)
+    expect(block).toMatch(/ui-monospace, SFMono-Regular, Menlo, Consolas, monospace/)
+    expect(block).not.toContain('https://') // split by neutral spans, so no client/Brevo autolinker sees a URL
+    expect(block).not.toContain('opornyk.pp.ua')
+    const copied = stripTags(block).replace(/\s+/g, '')
+    expect(copied).toBe(ADMIN_URL)
+    expect(copied).toBe('https://opornyk.pp.ua/admin')
+    expect(html).not.toMatch(INVISIBLE) // no zero-width tricks anywhere in the mail
+    expect(stripTags(html)).toContain('поштовий сервіс доставки може додавати технічне перенаправлення')
+  })
+
+  it('a hidden preheader, the site header and a role card; the text part has the same 2 steps', () => {
+    const { html, text } = inviteEmail({ role: 'editor', displayName: '<b>Олена</b>' })
+    expect(html).toMatch(/<div[^>]*display:none[^>]*>Вас запрошено до Опорника з роллю Редактор\. Вхід через Google-акаунт\./)
+    expect(html).toContain('&gt;_')
+    expect(html).toContain('База знань сисадміна')
+    expect(html).toMatch(/background:#f8fafc[^"]*border-left:3px solid/)
+    expect(html).toContain('Вітаємо, &lt;b&gt;Олена&lt;/b&gt;!')
+    expect(html).not.toContain('<b>Олена')
+    expect(text).toContain('Вітаємо, <b>Олена</b>!') // plain text is not HTML: shown literally, never rendered
+    expect(text).toMatch(/1\. Відкрийте адмін-панель: https:\/\/opornyk\.pp\.ua\/admin\n2\. Натисніть «Увійти через Google»/)
+    expect(text).toContain('Роль: Редактор')
+    expect(text).toContain(SUPPORT_EMAIL)
+    expect(text).not.toMatch(INVISIBLE)
+  })
 })
 
 describe('Brevo transport (sendInviteEmail)', () => {

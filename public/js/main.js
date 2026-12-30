@@ -1,19 +1,16 @@
 // App shell: clean-URL router (History API), sidebar, theme, global shortcuts and copy buttons.
+// Only the home page is in the startup module graph; every other page's code is fetched by `import()` when first
+// opened (all public pages and tools are precached by the service worker, so this works offline too).
 import { api } from './api.js'
 import { checkAuth } from './auth-state.js'
 import { installGoogleButtonReset } from './google-login.js'
-import { $, $$, copyText, esc, store, toast } from './dom.js'
+import { $, $$, copyText, esc, h, store, toast } from './dom.js'
+import { isModuleLoadError, lazyModule, lazyView } from './lazy.js'
 import { initPalette, openPalette } from './palette.js'
-import { renderAdmin } from './views/admin.js'
-import { renderEntry } from './views/entry.js'
 import { renderHome } from './views/home.js'
-import { renderGuides } from './views/guides.js'
-import { renderLegal } from './views/legal.js'
-import { renderNotFound } from './views/not-found.js'
 import { enhanceSelects } from './views/select-field.js'
-import { TOOL_TABS, renderTools } from './views/tools.js'
 import { initOffline, isOfflineError, offlineNoticeHtml } from './offline.js'
-import { legacyHashUrl, matchRoute, normalizePath, shouldIntercept } from './router.js'
+import { TOOL_TABS, legacyHashUrl, matchRoute, normalizePath, shouldIntercept } from './router.js'
 
 const main = $('#main')
 let cleanup = null
@@ -58,13 +55,44 @@ export const ctx = {
   async refreshSidebar() { await renderSidebar(true) },
 }
 
+const loadEntry = lazyModule(() => import('./views/entry.js'))
+const openEntry = lazyView(loadEntry, (m, slug, query, pending) => m.renderEntry(main, slug, query, ctx, pending))
+
+/** An entry's data and its code are independent: ask the API at once, while entry.js is still on its way. */
+function entryView(signal, [slug], query) {
+  const fresh = query.get('fresh') === '1'
+  const pending = api.entry(slug, { fresh })
+  pending.catch(() => {}) // handled by renderEntry; this only silences a page left before it rendered
+  ctx.meta(fresh).catch(() => {})
+  return openEntry(signal, slug, query, pending)
+}
+
+/** Each view gets the navigation's AbortSignal first: a lazily loaded page renders only if still current. */
 const VIEWS = {
-  home: (p, q) => renderHome(main, q, ctx),
-  entry: (p, q) => renderEntry(main, p[0], q, ctx),
-  tools: (p) => renderTools(main, p[0] ?? 'chmod'),
-  legal: (p) => renderLegal(main, p[0]),
-  guides: () => renderGuides(main),
-  admin: (p, q) => renderAdmin(main, { mode: p[0] ?? p[1] ?? 'list', slug: p[2], query: q }, ctx),
+  home: async (signal, p, q) => renderHome(main, q, ctx),
+  entry: entryView,
+  tools: lazyView(lazyModule(() => import('./views/tools.js')), (m, p) => m.renderTools(main, p[0] ?? 'chmod', ctx.signal)),
+  legal: lazyView(lazyModule(() => import('./views/legal.js')), (m, p) => m.renderLegal(main, p[0])),
+  guides: lazyView(lazyModule(() => import('./views/guides.js')), (m) => m.renderGuides(main)),
+  admin: lazyView(lazyModule(() => import('./views/admin.js')), (m, p, q) => m.renderAdmin(main, { mode: p[0] ?? p[1] ?? 'list', slug: p[2], query: q }, ctx)),
+  notFound: lazyView(lazyModule(() => import('./views/not-found.js')), (m, path) => m.renderNotFound(main, { path })),
+}
+
+/**
+ * This page's code could not be loaded (offline before it was ever cached — e.g. the CMS —, or a release swapped
+ * the files). Built with DOM nodes, not HTML strings; «Спробувати ще раз» re-runs the route (a fresh import()).
+ */
+function renderLoadError() {
+  const offline = navigator.onLine === false
+  const retry = h('button', { class: 'btn', type: 'button' }, 'Спробувати ще раз')
+  retry.addEventListener('click', () => navigate(currentUrl(), { force: true }))
+  main.replaceChildren(h('div', { class: 'empty offline-notice', role: 'status' },
+    h('b', { text: offline ? 'Офлайн' : 'Не вдалося завантажити сторінку' }),
+    h('p', { text: offline
+      ? 'Ця сторінка працює лише з мережею (або її ще не збережено на цьому пристрої). Підключіться й спробуйте ще раз.'
+      : 'Частину коду сторінки не отримано — можливо, сайт щойно оновився або з’єднання перервалося.' }),
+    h('p', { class: 'muted', text: 'Без мережі доступні бібліотека, раніше відкриті записи та всі інструменти.' }),
+    h('div', { class: 'suggest' }, retry, h('a', { class: 'btn', href: '/' }, 'До бібліотеки'))))
 }
 
 function parseLocation() {
@@ -149,16 +177,16 @@ async function route() {
   lastPath = path
   markNav(path, query)
   const found = matchRoute(path)
-  if (!found) {
-    cleanup = renderNotFound(main, { path }) // noindex too: the Worker 404s real misses itself, this covers the SPA
-    return
-  }
+  // A miss renders the 404 view (noindex too: the Worker 404s real misses itself, this covers the SPA).
+  const run = found ? () => VIEWS[found.name](signal, found.params, query) : () => VIEWS.notFound(signal, path)
   try {
-    const result = await VIEWS[found.name](found.params, query)
+    const result = await run()
     if (signal.aborted) { if (typeof result === 'function') result(); return }
     cleanup = result
   } catch (error) {
-    if (!signal.aborted) main.innerHTML = isOfflineError(error) ? offlineNoticeHtml('Ця сторінка') : `<div class="empty"><b>ERR</b>${esc(error.message)}</div>`
+    if (signal.aborted) return
+    if (isModuleLoadError(error)) renderLoadError()
+    else main.innerHTML = isOfflineError(error) ? offlineNoticeHtml('Ця сторінка') : `<div class="empty"><b>ERR</b>${esc(error.message)}</div>`
   }
 }
 

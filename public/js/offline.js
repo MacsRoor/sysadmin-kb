@@ -67,6 +67,17 @@ export function initOffline() {
   window.addEventListener('offline', paint)
   paint()
   if (!canUseServiceWorker()) return
+  // After `load`: the first visit's precache must not compete with the page's own first render for bandwidth.
+  whenLoaded(registerWorker)
+}
+
+/** Runs `fn` once the page has finished loading (right away if it already has). */
+export function whenLoaded(fn, doc = document, win = window) {
+  if (doc.readyState === 'complete') fn()
+  else win.addEventListener('load', () => fn(), { once: true })
+}
+
+function registerWorker() {
   // Registration problems (unsupported module workers, blocked storage) only mean "no offline mode".
   navigator.serviceWorker.register('/sw.js', { type: 'module', scope: '/', updateViaCache: 'none' }).catch(() => {})
 }

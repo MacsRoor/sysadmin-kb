@@ -1,8 +1,22 @@
 // Clean-URL routing (History API): route table, legacy `#/…` links and link-interception rules.
 // Pure (no DOM at import): main.js wires it up, the service-worker policy reuses matchRoute.
 
-/** Tool ids, same order as TOOL_TABS in views/tools.js (a test keeps them in sync). */
-export const TOOL_IDS = ['chmod', 'cidr', 'cron', 'systemd', 'nginx', 'commands', 'x509']
+/**
+ * [id, tab label] — the order of the tool tabs and of the sidebar links. Lives here (not in views/tools.js) so the
+ * sidebar can list the tools without downloading any tool code; views/tools.js has one loader per id (a test keeps
+ * them in sync, and the sitemap's TOOL_IDS too).
+ */
+export const TOOL_TABS = [
+  ['chmod', 'chmod'],
+  ['cidr', 'CIDR і підмережі'],
+  ['cron', 'cron'],
+  ['systemd', 'systemd-юніт'],
+  ['nginx', 'nginx proxy'],
+  ['commands', 'tar / rsync / find'],
+  ['x509', 'TLS-сертифікат'],
+]
+
+export const TOOL_IDS = TOOL_TABS.map(([id]) => id)
 
 const SLUG = '[a-z0-9-]{1,120}'
 

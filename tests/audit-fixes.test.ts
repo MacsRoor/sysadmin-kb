@@ -217,7 +217,7 @@ describe('#19 API responses carry anti-framing and referrer headers', () => {
 
 describe('#17 client-rendered 404 and offline admin', () => {
   it('the router adds noindex to a client 404 and to a missing entry; /admin offline says "no network"', () => {
-    expect(read('public/js/main.js')).toMatch(/if \(!found\) \{\n\s*cleanup = renderNotFound\(/)
+    expect(read('public/js/main.js')).toMatch(/const run = found \? \(\) => VIEWS\[found\.name\]\(signal, found\.params, query\) : \(\) => VIEWS\.notFound\(signal, path\)/)
     expect(read('public/js/views/not-found.js')).toMatch(/addNoindex\(\)/) // details: tests/not-found.test.ts
     expect(read('public/js/views/entry.js')).toMatch(/error\.status === 404\) return renderNotFound\(/)
     const admin = read('public/js/views/admin.js')

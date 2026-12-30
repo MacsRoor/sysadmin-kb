@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 // @ts-expect-error plain JS module without types
-import { CLEAR_API_MESSAGE, HEAL_COOLDOWN_MS, MAX_API_ENTRIES, canHeal, SHELL_ASSETS, apiCaches, cacheNames, classifyRequest, isCacheableResponse, keysToTrim, messageAction, missingAssets, staleCaches } from '../public/js/sw-policy.js'
+import { CLEAR_API_MESSAGE, HEAL_COOLDOWN_MS, MAX_API_ENTRIES, ONLINE_ONLY_ASSETS, canHeal, SHELL_ASSETS, apiCaches, cacheNames, classifyRequest, isCacheableResponse, keysToTrim, messageAction, missingAssets, staleCaches } from '../public/js/sw-policy.js'
 import { PRIVATE_PREFIXES } from '../src/http'
 
 const ORIGIN = 'https://opornyk.fyi'
@@ -107,8 +107,10 @@ describe('service worker: cache housekeeping and messages', () => {
     const heal = sw.slice(sw.indexOf('function ensureShell'), sw.indexOf('const timeout'))
     expect(heal).toContain('canHeal(healFailedAt, Date.now())')
     expect(heal).toMatch(/if \(healing \|\|/)
-    expect(heal).not.toContain('addAll')
-    expect(heal).toContain('isCacheableResponse(response, { requirePublic: false })')
+    expect(sw).not.toContain('addAll')
+    expect(heal).toContain('await fetchAssets(cache, missing)')
+    const store = sw.slice(sw.indexOf('async function storeAsset'), sw.indexOf('const fetchAssets'))
+    expect(store).toContain('isCacheableResponse(response, { requirePublic: false })')
     // Only an online page load triggers it — never a fetch/API/shell request (no self-feeding loop).
     expect(sw.match(/(?<!function )ensureShell\(\)/g)).toHaveLength(1)
     expect(sw.slice(sw.indexOf('async function navigate'))).toContain('event.waitUntil(ensureShell())')
@@ -136,12 +138,33 @@ describe('service worker: shell list, version, headers and manifest stay in sync
     return statSync(full).isDirectory() ? walk(full) : [full]
   })
 
-  it('precache lists every JS/CSS/icon file (a new module can never be missing offline) and nothing else', () => {
+  it('precache lists every JS/CSS/icon file (a new module can never be missing offline) except the CMS code', () => {
     const root = PUBLIC_DIR.pathname.replace(/^\/([A-Za-z]:)/, '$1')
     const files = walk(root).map((f) => `/${relative(root, f).replace(/\\/g, '/')}`)
       .filter((f) => /\.(js|css|svg|png|webmanifest)$/.test(f) && f !== '/sw.js')
-    expect([...SHELL_ASSETS].sort()).toEqual(['/', ...files].sort())
-    expect(new Set(SHELL_ASSETS).size).toBe(SHELL_ASSETS.length)
+    expect([...SHELL_ASSETS, ...ONLINE_ONLY_ASSETS].sort()).toEqual(['/', ...files].sort())
+    expect(new Set([...SHELL_ASSETS, ...ONLINE_ONLY_ASSETS]).size).toBe(SHELL_ASSETS.length + ONLINE_ONLY_ASSETS.length)
+    // Online-only = exactly the CMS: the admin views and the two modules only the editor uses.
+    expect(ONLINE_ONLY_ASSETS.every((p: string) => /^\/js\/views\/admin(-[a-z]+)?\.js$/.test(p) || ['/js/editor-rules.js', '/js/tag-suggest.js'].includes(p))).toBe(true)
+    expect(files.filter((f) => /^\/js\/views\/admin/.test(f)).every((f) => ONLINE_ONLY_ASSETS.includes(f))).toBe(true)
+  })
+
+  it('every module a public page can reach (static or import()) is precached: offline never hits a missing file', () => {
+    const seen = new Set<string>()
+    const visit = (path: string) => {
+      if (seen.has(path)) return
+      seen.add(path)
+      const source = read(path.slice(1))
+      for (const [, spec] of source.matchAll(/(?:from|import\()\s*'(\.{1,2}\/[^']+\.js)'/g)) {
+        const next = new URL(spec, `https://x${path}`).pathname
+        if (next !== '/js/views/admin.js') visit(next) // the CMS route itself is online-only
+      }
+    }
+    visit('/js/main.js')
+    for (const path of seen) expect(SHELL_ASSETS, path).toContain(path)
+    for (const id of ['chmod', 'cidr', 'cron', 'systemd', 'nginx', 'commands', 'x509']) expect(seen.has(`/js/views/tools/${id}.js`), id).toBe(true)
+    for (const page of ['entry', 'guides', 'legal', 'not-found', 'tools']) expect(seen.has(`/js/views/${page}.js`), page).toBe(true)
+    expect([...seen].filter((p) => ONLINE_ONLY_ASSETS.includes(p))).toEqual([])
   })
 
   it('sw.js VERSION equals package.json (bumped with every release, so old caches get deleted)', () => {

@@ -15,13 +15,14 @@ function related(items, current, sectionsById) {
   return `<h2 class="related-title">Поруч у розділі</h2>${entryList(others, sectionsById, 'list')}`
 }
 
-export async function renderEntry(main, slug, query, ctx) {
+/** `pending`: the entry request the router already started (in parallel with downloading this module). */
+export async function renderEntry(main, slug, query, ctx, pending) {
   main.innerHTML = '<div class="skeleton"></div>'
   const fresh = query.get('fresh') === '1'
   const { signal } = ctx
   let entry
   try {
-    entry = await api.entry(slug, { fresh })
+    entry = await (pending ?? api.entry(slug, { fresh }))
   } catch (error) {
     if (signal?.aborted) return null
     if (error.status === 404) return renderNotFound(main, { path: `/entry/${slug}`, kind: 'entry' })

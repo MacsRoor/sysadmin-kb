@@ -134,8 +134,12 @@ describe('no hash routes left in the client', () => {
   })
 
   it('tool ids agree between the router, the tools page and the sitemap', () => {
-    const tabs = [...read('public/js/views/tools.js').matchAll(/^\s+\['([a-z0-9]+)', '/gm)].map((m) => m[1])
-    expect(tabs).toEqual(TOOL_IDS)
+    const labels = [...read('public/js/router.js').matchAll(/^\s+\['([a-z0-9]+)', '/gm)].map((m) => m[1])
+    expect(labels).toEqual(TOOL_IDS)
+    // One lazy loader per tool, same order, each importing its own view module.
+    const loaders = [...read('public/js/views/tools.js').matchAll(/^\s+\['([a-z0-9]+)', lazyModule\(\(\) => import\('\.\/tools\/([a-z0-9]+)\.js'\)/gm)]
+    expect(loaders.map((m) => m[1])).toEqual(TOOL_IDS)
+    expect(loaders.every((m) => m[1] === m[2])).toBe(true)
     expect([...SITEMAP_TOOLS]).toEqual(TOOL_IDS)
   })
 })

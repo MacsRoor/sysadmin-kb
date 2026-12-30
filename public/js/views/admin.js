@@ -3,15 +3,20 @@
 import { api } from '../api.js'
 import { checkAuth, hasPermission, setLoggedOut } from '../auth-state.js'
 import { GOOGLE_LABEL, isGoogleBusy, markGoogleBusy } from '../google-login.js'
-import { $, esc, toast } from '../dom.js'
+import { $, esc, h, toast } from '../dom.js'
 import { clearApiCache } from '../offline.js'
+import { isModuleLoadError, lazyModule } from '../lazy.js'
 import { SESSION_EXPIRED, mountBreakGlassBanner, renderRecovery } from './admin-access.js'
-import { renderAudit } from './admin-audit.js'
-import { renderEditor } from './admin-editor.js'
-import { renderEntries } from './admin-entries.js'
-import { renderSessions } from './admin-sessions.js'
 import { ROLE_LABEL, roleBadge, setBusy } from './admin-ui.js'
-import { renderUsers } from './admin-users.js'
+
+/** Tab code arrives on demand: opening «Записи» never downloads the editor, users, audit or sessions modules. */
+const TAB_MODULES = {
+  entries: lazyModule(() => import('./admin-entries.js')),
+  editor: lazyModule(() => import('./admin-editor.js')),
+  users: lazyModule(() => import('./admin-users.js')),
+  audit: lazyModule(() => import('./admin-audit.js')),
+  sessions: lazyModule(() => import('./admin-sessions.js')),
+}
 
 const AUTH_ERRORS = {
   denied: 'Вхід через Google скасовано.',
@@ -117,17 +122,36 @@ export async function renderAdmin(main, { mode = 'list', slug, query } = {}, ctx
   }
 }
 
-async function renderTab(tab, body, { mode, slug, query, identity, ctx, signedOut }) {
+/** Which tab module renders this mode, and how. Pure dispatch: the permission checks stay in renderTab. */
+function tabView(tab, { mode, slug, query, identity, ctx, signedOut }) {
+  if (tab.id === 'users') return ['users', (m, body) => m.renderUsers(body, ctx, identity)]
+  if (tab.id === 'audit') return ['audit', (m, body) => m.renderAudit(body, ctx, identity)]
+  if (tab.id === 'sessions') return ['sessions', (m, body) => m.renderSessions(body, ctx, identity, { onSignedOut: () => signedOut('Сесію на цьому пристрої завершено') })]
+  if (mode === 'new' && !hasPermission(identity, 'entry.create')) {
+    ctx.replaceUrl('/admin')
+    return ['entries', (m, body) => m.renderEntries(body, ctx, { query })]
+  }
+  if (mode === 'new' || (mode === 'edit' && slug)) return ['editor', (m, body) => m.renderEditor(body, mode === 'edit' ? slug : null, ctx)]
+  return ['entries', (m, body) => m.renderEntries(body, ctx, { query })]
+}
+
+async function renderTab(tab, body, options) {
+  const { ctx, signedOut } = options
   try {
-    if (tab.id === 'users') return await renderUsers(body, ctx, identity)
-    if (tab.id === 'audit') return await renderAudit(body, ctx, identity)
-    if (tab.id === 'sessions') return await renderSessions(body, ctx, identity, { onSignedOut: () => signedOut('Сесію на цьому пристрої завершено') })
-    if (mode === 'new' && !hasPermission(identity, 'entry.create')) { ctx.replaceUrl('/admin'); return await renderEntries(body, ctx, { query }) }
-    if (mode === 'new' || (mode === 'edit' && slug)) return await renderEditor(body, mode === 'edit' ? slug : null, ctx)
-    return await renderEntries(body, ctx, { query })
+    const [name, render] = tabView(tab, options)
+    body.innerHTML = '<div class="skeleton"></div>'
+    const module = await TAB_MODULES[name]()
+    if (ctx.signal?.aborted) return null // left /admin (or switched tab) while the tab code was downloading
+    return await render(module, body)
   } catch (error) {
+    if (ctx.signal?.aborted) return null
     // The session was revoked meanwhile (role change, block, "end all sessions"): back to sign-in.
     if (error.status === 401) { await signedOut('Сесію завершено. Увійдіть знову.'); return null }
+    if (isModuleLoadError(error)) {
+      const text = navigator.onLine === false ? 'Немає з’єднання з мережею — адмінка працює лише онлайн.' : 'Не вдалося завантажити розділ адмінки. Оновіть сторінку.'
+      body.replaceChildren(h('p', { class: 'error-text', role: 'alert', text }))
+      return null
+    }
     body.innerHTML = `<p class="error-text" role="alert">${esc(error.status === 404 ? 'Запис не знайдено.' : error.message)}</p><p><a class="btn" href="/admin">← до списку</a></p>`
     return null
   }

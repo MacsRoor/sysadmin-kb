@@ -91,6 +91,27 @@ jobs:
           axiom-audit: true
           axiom-audit-root: OpornykSpec
 
+      # Lean errors as annotations (file, line, message), so a failed proof is visible right in the PR / run summary.
+      - name: Report Lean errors
+        if: failure()
+        working-directory: formal
+        shell: bash
+        run: |
+          lake build > build.log 2>&1 || true
+          awk '
+            function esc(s) { gsub(/%/, "%25", s); return s }
+            function flush() { if (msg != "") print "::error file=formal/" file ",line=" line "::" msg; msg = "" }
+            match($0, /^error: (\.\/)*[^:]+\.lean:[0-9]+:[0-9]+: /) {
+              flush(); head = substr($0, 8); sub(/^(\.\/)*/, "", head)
+              split(head, parts, ":"); file = parts[1]; line = parts[2]
+              msg = esc(substr($0, RLENGTH + 1)); n = 0; next
+            }
+            /^(error|warning|info|✖|⚠|Some required targets)/ { flush(); next }
+            msg != "" && n < 12 { msg = msg "%0A" esc($0); n++ }
+            END { flush() }
+          ' build.log
+          grep -vE '^(warning|⚠)' build.log | tail -n 40
+
       - name: Spec matrix equals the Lean export
         working-directory: formal
         shell: bash

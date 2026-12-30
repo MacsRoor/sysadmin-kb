@@ -1,4 +1,4 @@
-name = "opornyk-spec"
+name = "opornyk_spec"
 defaultTargets = ["OpornykSpec"]
 
 # Core Lean only: no Mathlib, no external packages.

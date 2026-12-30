@@ -321,11 +321,11 @@ theorem trashed_never_public : ∀ (surface : PublicSurface) (s : EntryStatus),
 
 /-- One representative request path per API area. -/
 inductive ApiRoute where
-  | admin | auth | users | resendInvite | sessions | audit | health | meta | entries | entry
+  | admin | auth | users | resendInvite | sessions | audit | health | siteMeta | entries | entry
   deriving DecidableEq, Repr
 
 def ApiRoute.all : List ApiRoute :=
-  [.admin, .auth, .users, .resendInvite, .sessions, .audit, .health, .meta, .entries, .entry]
+  [.admin, .auth, .users, .resendInvite, .sessions, .audit, .health, .siteMeta, .entries, .entry]
 
 def ApiRoute.path : ApiRoute → String
   | .admin => "/api/admin/entries"
@@ -335,13 +335,13 @@ def ApiRoute.path : ApiRoute → String
   | .sessions => "/api/sessions"
   | .audit => "/api/audit"
   | .health => "/api/health"
-  | .meta => "/api/meta"
+  | .siteMeta => "/api/meta"
   | .entries => "/api/entries"
   | .entry => "/api/entries/runbook-disk-full"
 
 /-- `PRIVATE_PREFIXES` plus `/api/health`. -/
 def sensitive : ApiRoute → Bool
-  | .meta | .entries | .entry => false
+  | .siteMeta | .entries | .entry => false
   | _ => true
 
 inductive CacheControl where
@@ -359,7 +359,7 @@ def CacheControl.header : CacheControl → String
 /-- What the Worker sends: `PRIVATE_NO_STORE`, `NO_STORE` for health, `PUBLIC_CACHE` for the public read API. -/
 def serverCacheControl : ApiRoute → CacheControl
   | .health => .noStore
-  | .meta | .entries | .entry => .publicShort
+  | .siteMeta | .entries | .entry => .publicShort
   | _ => .privateNoStore
 
 inductive SwClass where
@@ -372,7 +372,7 @@ def SwClass.name : SwClass → String
 
 /-- `classifyRequest` for a same-origin GET: only the public read API is ever handled by the SW cache. -/
 def swClass : ApiRoute → SwClass
-  | .meta | .entries | .entry => .api
+  | .siteMeta | .entries | .entry => .api
   | _ => .bypass
 
 /-- `isCacheableResponse` for an API answer (status 200): needs `public`, refuses `private` / `no-store`. -/

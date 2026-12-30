@@ -67,3 +67,35 @@ jobs:
           fi
           [ "$status" -eq 0 ] && echo "Repository hygiene: OK"
           exit "$status"
+
+  # Lean 4 model of the security rules (formal/): every proof must check, no axioms beyond Lean's standard three,
+  # and the decision tables it prints must equal formal/spec-matrix.json (which `npm test` compares with the real code).
+  formal:
+    name: Lean 4 proofs and spec matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build and audit the Lean model
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: formal
+          auto-config: false
+          build: true
+          axiom-audit: true
+          axiom-audit-root: OpornykSpec
+
+      - name: Spec matrix equals the Lean export
+        working-directory: formal
+        shell: bash
+        run: |
+          set -euo pipefail
+          lake build export-spec
+          diff -u --strip-trailing-cr spec-matrix.json <(lake exe export-spec)
+          echo "spec-matrix.json matches lake exe export-spec"

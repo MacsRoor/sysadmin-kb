@@ -66,6 +66,7 @@ FTS замість `LIKE '%…%'`; edge-кеш публічних GET, стор�
 ## Структура
 
 ```
+formal/                       Lean 4-модель правил безпеки з доведеннями й еталонною матрицею (див. «Формальна верифікація»)
 migrations/0001_initial.sql   схема D1: sections, entries, tags, entry_tags, runbook_steps, entries_fts
 migrations/0002_rbac.sql      users, sessions, audit_logs (append-only тригери); статус, автор, кошик і published_at записів
 migrations/0003_break_glass.sql  тип сесії (standard / break_glass) і лічильник спроб аварійного входу (auth_throttle)
@@ -138,7 +139,7 @@ public/
   js/offline.js               реєстрація SW, індикатор офлайну, очищення API-кешу після мутацій / виходу
   _headers                    CSP (+ worker-src / manifest-src), HSTS, Referrer/Permissions-Policy;
                               CSS/JS з `max-age=0, must-revalidate`, /sw.js з `no-cache`
-tests/                        523 тести: єдиний домен opornyk.fyi (жодних згадок старого домену в репозиторії, маршрут лише на opornyk.fyi), листи-запрошення (одне https-посилання — кнопка, адреса чистим текстом, Mailtrap: вимкнено без токена, регіони global / eu і відмова на чужому, Bearer і JSON-тіло, екранування, 401 / 422 / 429, 500 / таймаут, повторна відправка: RBAC, 409, ліміти 429, аудит без PII), випадаючі списки (повторний клік згортає, один відкритий, вибір → change / dirty, клавіатура), сторінка 404 (шлях лише як текст, noindex, швидкі дії), регресії незалежного аудиту (ін’єкція в посиланнях Markdown, slug, кроки runbook, керівні символи, тригер аудиту, підсвітка, інструменти, заголовки API, палітра), «Довідники» (маршрут, sitemap, прекеш, таблиця прав проти RBAC), аварійний вхід (404 без секрету, робота без Google, однаковий 401, ліміт спроб із IPv6 /64, ліміт аудиту невдач, 30-хвилинна сесія, аудит, прихованість), RBAC-матриця, життєвий цикл записів по ролях, BOLA / BFLA / BOPLA, ізоляція чернеток від публічних API, IAM (Joiner / Mover / Leaver, останній super_admin, анонімізація), сесії й аудит, OIDC (state, nonce, aud), чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
+tests/                        543 тести: відповідність формальній моделі (кожен рядок formal/spec-matrix.json проти реального коду й D1), єдиний домен opornyk.fyi (жодних згадок старого домену в репозиторії, маршрут лише на opornyk.fyi), листи-запрошення (одне https-посилання — кнопка, адреса чистим текстом, Mailtrap: вимкнено без токена, регіони global / eu і відмова на чужому, Bearer і JSON-тіло, екранування, 401 / 422 / 429, 500 / таймаут, повторна відправка: RBAC, 409, ліміти 429, аудит без PII), випадаючі списки (повторний клік згортає, один відкритий, вибір → change / dirty, клавіатура), сторінка 404 (шлях лише як текст, noindex, швидкі дії), регресії незалежного аудиту (ін’єкція в посиланнях Markdown, slug, кроки runbook, керівні символи, тригер аудиту, підсвітка, інструменти, заголовки API, палітра), «Довідники» (маршрут, sitemap, прекеш, таблиця прав проти RBAC), аварійний вхід (404 без секрету, робота без Google, однаковий 401, ліміт спроб із IPv6 /64, ліміт аудиту невдач, 30-хвилинна сесія, аудит, прихованість), RBAC-матриця, життєвий цикл записів по ролях, BOLA / BFLA / BOPLA, ізоляція чернеток від публічних API, IAM (Joiner / Mover / Leaver, останній super_admin, анонімізація), сесії й аудит, OIDC (state, nonce, aud), чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 
@@ -213,6 +214,19 @@ GitHub Actions (`.github/workflows/ci.yml`) перевіряє кожен push �
 `.dev.vars`, `.wrangler/`, `backups/`, `legacy/`, а в `src/` і `public/js/` немає `console.log`).
 Права лише `contents: read`, секретів немає, нові push у ту саму гілку чи PR скасовують старий прогін (окрім `main`).
 CI **нічого не деплоїть**: реліз на Cloudflare лишається ручним (розділ нижче).
+Паралельна джоба `formal` перевіряє Lean-доведення (`leanprover/lean-action` з axiom-audit) і що
+`lake exe export-spec` дає байт у байт `formal/spec-matrix.json`.
+
+### Формальна верифікація
+
+`formal/` — ізольований Lake-пакет на чистому Lean 4 (`v4.36.0`, без Mathlib), що не впливає на збірку Worker.
+У ньому механічно доведено (без `sorry`, `admit`, `axiom`, `native_decide`): RBAC з deny by default і критичними
+діями лише для `super_admin`; що жодна прийнята мутація не лишає сайт без активного `super_admin`; що публічно
+видно лише `published` поза кошиком; що приватні маршрути й `/api/health` отримують `no-store` і не кешуються
+Service Worker; що `audit_logs` лише доповнюється; allow-list регіонів Mailtrap і ліміти листів у межах Mailtrap Free.
+Міст до коду — `tests/formal-conformance.test.ts`: на кожному `npm test` (Lean не потрібен) кожен рядок
+`formal/spec-matrix.json` звіряється з реальними функціями, заголовками, SQL-guard і тригерами локальної D1.
+Деталі й команди (`lake build`, `lake exe export-spec`) — у [`formal/README.md`](formal/README.md).
 
 ## Деплой
 

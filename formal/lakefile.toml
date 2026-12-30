@@ -1,0 +1,11 @@
+name = "opornyk-spec"
+defaultTargets = ["OpornykSpec"]
+
+# Core Lean only: no Mathlib, no external packages.
+
+[[lean_lib]]
+name = "OpornykSpec"
+
+[[lean_exe]]
+name = "export-spec"
+root = "Export"

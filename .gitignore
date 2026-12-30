@@ -16,3 +16,6 @@ Thumbs.db
 # D1 backups and restore drills (contain site data)
 backups/
 .restore-test/
+
+# Lean build output (formal/)
+formal/.lake/

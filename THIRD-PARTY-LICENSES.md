@@ -35,8 +35,8 @@ the browser.
 
 | Tool | Version | License | Used for |
 |---|---|---|---|
-| [Cloudflare Wrangler](https://github.com/cloudflare/workers-sdk) | 4.176.0 | MIT OR Apache-2.0 | Local dev (`workerd`), bundling, D1 migrations, deploy |
-| [@cloudflare/workers-types](https://github.com/cloudflare/workerd) | 5.20261217.1 | MIT OR Apache-2.0 | Worker runtime type definitions |
+| [Cloudflare Wrangler](https://github.com/cloudflare/workers-sdk) | 4.177.0 | MIT OR Apache-2.0 | Local dev (`workerd`), bundling, D1 migrations, deploy |
+| [@cloudflare/workers-types](https://github.com/cloudflare/workerd) | 5.20261225.1 | MIT OR Apache-2.0 | Worker runtime type definitions |
 | [TypeScript](https://github.com/microsoft/TypeScript) | 5.9.3 | Apache-2.0 | Type checking (`tsc --noEmit`) |
 | [Vitest](https://github.com/vitest-dev/vitest) | 3.2.7 | MIT | Unit, integration and conformance tests |
 | [@vitest/coverage-v8](https://github.com/vitest-dev/vitest) | 3.2.7 | MIT | Coverage reports |

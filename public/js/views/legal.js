@@ -1,10 +1,10 @@
-// Static legal pages (/privacy, /terms): built from DOM nodes (no markup strings), 0 Worker/D1 requests.
+// Static legal pages (/privacy, /terms, /licenses): built from DOM nodes (no markup strings), 0 Worker/D1 requests.
 // Third-party policies open in a new tab with rel="noopener noreferrer".
 import { externalLink, h } from '../dom.js'
 
 export const CONTACT_EMAIL = 'support@opornyk.fyi'
 const SITE = 'opornyk.fyi'
-const UPDATED = { iso: '2026-12-28', label: '28 грудня 2026 р.' }
+const UPDATED = { iso: '2027-01-01', label: '1 січня 2027 р.' }
 
 /** Official documents of the providers the site relies on (also checked by tests). */
 export const PROVIDER_POLICIES = Object.freeze({
@@ -14,6 +14,28 @@ export const PROVIDER_POLICIES = Object.freeze({
   mailtrapPrivacy: 'https://mailtrap.io/privacy/',
 })
 
+/** Where the licenses live (also checked by tests). */
+export const LICENSE_LINKS = Object.freeze({
+  repo: 'https://github.com/MacsRoor/sysadmin-kb',
+  mit: 'https://github.com/MacsRoor/sysadmin-kb/blob/main/LICENSE',
+  thirdParty: 'https://github.com/MacsRoor/sysadmin-kb/blob/main/THIRD-PARTY-LICENSES.md',
+  ccBySa: 'https://creativecommons.org/licenses/by-sa/4.0/deed.uk',
+})
+
+/** Open components: [name, license, role]. Only `runtime` ships with the Worker; none of them reaches the browser. */
+export const OPEN_COMPONENTS = Object.freeze({
+  runtime: [
+    ['Hono', 'MIT', 'маршрутизація та middleware Worker-а'],
+    ['Zod', 'MIT', 'валідація вхідних даних API'],
+  ],
+  tooling: [
+    ['Lean 4', 'Apache-2.0', 'формальна специфікація RBAC, кешу та аудиту'],
+    ['Cloudflare Wrangler', 'MIT OR Apache-2.0', 'локальна розробка, збірка й деплой'],
+    ['TypeScript', 'Apache-2.0', 'перевірка типів'],
+    ['Vitest', 'MIT', 'тести'],
+  ],
+})
+
 const code = (text) => h('code', {}, text)
 const strong = (text) => h('strong', {}, text)
 const mail = () => h('a', { href: `mailto:${CONTACT_EMAIL}` }, CONTACT_EMAIL)
@@ -21,6 +43,8 @@ const p = (...parts) => h('p', {}, ...parts)
 const h2 = (text) => h('h2', {}, text)
 const ul = (...items) => h('ul', {}, ...items.map((parts) => h('li', {}, ...parts)))
 const policy = (key, text) => externalLink(PROVIDER_POLICIES[key], text)
+const licenseLink = (key, text) => externalLink(LICENSE_LINKS[key], text)
+const components = (list) => ul(...list.map(([name, license, role]) => [strong(name), ' — ', code(license), `: ${role}.`]))
 
 function privacy() {
   return [
@@ -78,7 +102,7 @@ function terms() {
     ),
 
     h2('Використання матеріалів'),
-    p('Тексти та добірки матеріалів захищені авторським правом. Окремі команди та фрагменти конфігурацій можна вільно використовувати у своїй роботі. Цитування й поширення матеріалів дозволено в некомерційних цілях за умови посилання на джерело — «Опорник», ', code(SITE), '. Для комерційного використання напишіть нам.'),
+    p('Тексти бази знань поширюються за ліцензією ', strong('CC BY-SA 4.0'), ': їх можна копіювати, змінювати й поширювати, зокрема в комерційних цілях, за умови посилання на джерело — «Опорник», ', code(SITE), ' — і поширення похідних матеріалів на тих самих умовах. Окремі команди та фрагменти конфігурацій можна вільно використовувати у своїй роботі. Вихідний код сайту — під ліцензією MIT. Подробиці — на сторінці ', h('a', { href: '/licenses' }, 'Ліцензії'), '.'),
 
     h2('Сторонні сервіси'),
     p('Сайт працює на інфраструктурі Cloudflare; вхід для запрошених авторів — через Google; сервісні листи-запрошення доставляє Mailtrap. Їхня обробка даних регулюється власними документами: ', policy('cloudflarePrivacy', 'Cloudflare'), ', ', policy('googlePrivacy', 'Google'), ', ', policy('mailtrapPrivacy', 'Mailtrap'), '. Як саме ми з ними працюємо — у ', h('a', { href: '/privacy' }, 'Політиці конфіденційності'), '.'),
@@ -91,21 +115,63 @@ function terms() {
   ]
 }
 
+function licenses() {
+  return [
+    p('«Опорник» (', code(SITE), ') — відкритий проєкт. Код і тексти бази знань ліцензуються окремо: код можна брати у свої проєкти, а матеріали — поширювати з посиланням на джерело.'),
+
+    h2('Вихідний код — MIT'),
+    p('Код сайту (Worker, клієнт, міграції D1, формальна специфікація й тести) поширюється за ліцензією ', strong('MIT'), ': його можна використовувати, змінювати й поширювати, зокрема комерційно, за умови збереження повідомлення про авторські права та тексту ліцензії. Програмне забезпечення надається «як є», без жодних гарантій.'),
+    ul(
+      ['Репозиторій: ', licenseLink('repo', 'github.com/MacsRoor/sysadmin-kb'), ';'],
+      ['повний текст ліцензії: ', licenseLink('mit', 'LICENSE'), ';'],
+      ['атрибуція сторонніх компонентів: ', licenseLink('thirdParty', 'THIRD-PARTY-LICENSES.md'), '.'],
+    ),
+
+    h2('Матеріали бази знань — CC BY-SA 4.0'),
+    p('Тексти записів — шпаргалки, конфігурації, runbook-и та «Довідники» — поширюються за ліцензією ', licenseLink('ccBySa', 'Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)'), '.'),
+    ul(
+      [strong('Зазначення авторства.'), ' Вкажіть джерело — «Опорник», ', code(SITE), ' — і посилання на ліцензію, а також позначте, якщо матеріал змінено.'],
+      [strong('На тих самих умовах.'), ' Похідні матеріали поширюйте за тією самою ліцензією.'],
+      [strong('Команди у вашій роботі.'), ' Окремі команди та фрагменти конфігурацій можна вільно вставляти у свої скрипти й системи.'],
+    ),
+    p('Ліцензія не скасовує відмови від відповідальності: перед запуском на бойових серверах перевіряйте кожну команду (див. ', h('a', { href: '/terms' }, 'Умови використання'), ').'),
+
+    h2('Відкриті компоненти та стек'),
+    p(strong('Фронтенд працює без сторонніх JS-залежностей.'), ' Увесь клієнтський код — власні нативні ES-модулі без фреймворків і збирачів, зокрема власний парсер Markdown і власний декодер ASN.1 / X.509 для TLS-сертифікатів. Жодних CDN-скриптів, сторонніх шрифтів чи трекерів: браузер завантажує файли лише з нашого домену, і це закріплено політикою безпеки контенту (CSP).'),
+    p('На сервері (Cloudflare Worker) працюють дві runtime-залежності:'),
+    components(OPEN_COMPONENTS.runtime),
+    p('Інструменти розробки, перевірки та формальної верифікації (не потрапляють ні в Worker, ні в браузер):'),
+    components(OPEN_COMPONENTS.tooling),
+    p('Сайт розміщено на платформі Cloudflare (Workers, D1, Static Assets) — це сервіс, а не програмний компонент, що поширюється разом із кодом.'),
+
+    h2('Контакт'),
+    p('Питання щодо ліцензування та використання матеріалів: ', mail(), '.'),
+  ]
+}
+
 export const LEGAL_PAGES = {
-  privacy: { title: 'Політика конфіденційності', body: privacy },
-  terms: { title: 'Умови використання та відмова від відповідальності', body: terms },
+  privacy: { title: 'Політика конфіденційності', tab: 'Конфіденційність', body: privacy },
+  terms: { title: 'Умови використання та відмова від відповідальності', tab: 'Умови', body: terms },
+  licenses: { title: 'Ліцензії', tab: 'Ліцензії', body: licenses },
+}
+
+/** «Конфіденційність | Умови | Ліцензії»: plain links (clean URLs → in-app navigation), the current one marked. */
+function legalTabs(current) {
+  return h('nav', { class: 'tabs legal-tabs', 'aria-label': 'Правова інформація' },
+    ...Object.entries(LEGAL_PAGES).map(([page, { tab }]) =>
+      h('a', { class: 'chip', href: `/${page}`, 'aria-current': page === current ? 'page' : null }, tab)))
 }
 
 /** The whole page as one <article> node. */
 export function legalArticle(page) {
   const { title, body } = LEGAL_PAGES[page]
-  const [otherPath, otherLabel] = page === 'privacy' ? ['/terms', 'Умови використання'] : ['/privacy', 'Політика конфіденційності']
   return h('article', { class: 'legal' },
     h('nav', { class: 'crumbs', 'aria-label': 'Шлях' },
       h('a', { href: '/' }, 'Бібліотека'), h('span', { 'aria-hidden': 'true' }, '/'), h('span', {}, 'Правова інформація')),
+    legalTabs(page),
     h('header', { class: 'entry-head legal-head' },
       h('h1', {}, title),
-      h('p', { class: 'legal-meta' }, 'Актуально на ', h('time', { datetime: UPDATED.iso }, UPDATED.label), ' · Див. також: ', h('a', { href: otherPath }, otherLabel))),
+      h('p', { class: 'legal-meta' }, 'Актуально на ', h('time', { datetime: UPDATED.iso }, UPDATED.label))),
     h('div', { class: 'prose legal-body' }, ...body()))
 }
 

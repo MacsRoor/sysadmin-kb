@@ -25,7 +25,7 @@ export const ROUTES = [
   ['home', /^\/$/],
   ['entry', new RegExp(`^/entry/(${SLUG})$`)],
   ['tools', new RegExp(`^/tools(?:/(${TOOL_IDS.join('|')}))?$`)],
-  ['legal', /^\/(privacy|terms)$/],
+  ['legal', /^\/(privacy|terms|licenses)$/],
   ['guides', /^\/guides$/],
   // /admin (entries), /admin/new, /admin/edit/:slug, and the IAM tabs /admin/users | audit | sessions
   ['admin', new RegExp(`^/admin(?:/(new|users|audit|sessions|recovery)|/(edit)/(${SLUG}))?$`)],

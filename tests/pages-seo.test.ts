@@ -189,7 +189,7 @@ describe('Worker pages: /entry/:slug, /sitemap.xml, /robots.txt', () => {
     const urls = [...xml.matchAll(/<url><loc>([^<]+)<\/loc><lastmod>([^<]+)<\/lastmod><\/url>/g)]
     expect(urls.length).toBe(xml.match(/<url>/g)?.length) // every <url> has a <loc> and a <lastmod>
     const locs = urls.map((m) => m[1])
-    for (const path of ['/', '/tools', '/tools/chmod', '/tools/cidr', '/tools/cron', '/tools/systemd', '/tools/nginx', '/tools/commands', '/tools/x509', '/privacy', '/terms', '/entry/tls-cert-check', '/entry/runbook-disk-full']) {
+    for (const path of ['/', '/tools', '/tools/chmod', '/tools/cidr', '/tools/cron', '/tools/systemd', '/tools/nginx', '/tools/commands', '/tools/x509', '/privacy', '/terms', '/licenses', '/entry/tls-cert-check', '/entry/runbook-disk-full']) {
       expect(locs, path).toContain(`${SITE_ORIGIN}${path}`)
     }
     const entries = (await (await app.request('/api/entries?limit=50', {}, env)).json()) as { data: unknown[] }

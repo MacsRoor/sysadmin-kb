@@ -5,7 +5,13 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v1.2.2** · прод: https://opornyk.fyi · [![CI](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml)
+**v1.2.3** · прод: https://opornyk.fyi · [![CI](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml)
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+**Ліцензії:** код — [MIT](LICENSE) · тексти бази знань — CC BY-SA 4.0 · сторонні компоненти —
+[`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md) · на сайті: https://opornyk.fyi/licenses ·
+знімок стану проєкту для повернення до коду: [`docs/HANDOFF.md`](docs/HANDOFF.md)
 
 **Документація DevSecOps:** [модель загроз (STRIDE + OWASP API Top 10)](docs/THREAT-MODEL.md) ·
 [політика безпеки](SECURITY.md) · архітектурні рішення: [ADR 001 — $0 OPEX на Cloudflare](docs/adr/001-zero-opex-cloudflare-edge.md),
@@ -51,7 +57,7 @@ runbook'и для інцидентів. Працює повністю на **Clo
   Окремо є необовʼязковий аварійний вхід власника (див. «Аварійний вхід» нижче).
 - IAM: запрошення, зміна ролі, блокування й анонімізація користувачів (будь-яка зміна завершує їхні сесії; останнього
   `super_admin` змінити не можна), «Мої сесії» з завершенням інших пристроїв, незмінний аудит-лог дій CMS.
-- **Чисті URL і SEO:** `/entry/:slug`, `/tools/:tool`, `/privacy`, `/terms`, `/admin` (History API, без
+- **Чисті URL і SEO:** `/entry/:slug`, `/tools/:tool`, `/privacy`, `/terms`, `/licenses`, `/admin` (History API, без
   перезавантаження; старі посилання `/#/…` автоматично ведуть на нові). Сторінка запису віддається Worker'ом
   з власними `<title>`, description, canonical, Open Graph і JSON-LD (`TechArticle` / `HowTo`); неіснуючий
   запис — справжній `404` з `noindex`. `/sitemap.xml`, `/robots.txt`, `/api/health` для uptime-моніторингу.
@@ -75,7 +81,8 @@ FTS замість `LIKE '%…%'`; edge-кеш публічних GET, стор�
 ## Структура
 
 ```
-docs/                         модель загроз, ADR, скріншоти (англійською)
+docs/                         модель загроз, ADR, HANDOFF.md, скріншоти (англійською)
+LICENSE                       MIT (код); THIRD-PARTY-LICENSES.md — сторонні компоненти, CC BY-SA 4.0 для текстів
 formal/                       Lean 4-модель правил безпеки з доведеннями й еталонною матрицею (див. «Формальна верифікація»)
 migrations/0001_initial.sql   схема D1: sections, entries, tags, entry_tags, runbook_steps, entries_fts
 migrations/0002_rbac.sql      users, sessions, audit_logs (append-only тригери); статус, автор, кошик і published_at записів
@@ -128,7 +135,7 @@ public/
   js/views/select-popover.js  поповер одиночного вибору (розділ, тип, критичність, сортування)
   js/views/select-field.js    єдиний випадаючий список сайту: кожен <select> (адмінка, аудит, ролі, інструменти) → тригер і список у стилі фільтрів; нативне поле лишається у формі
   js/views/tag-popover.js     поповер «Теги»: пошук, мультивибір, клавіатура, застосування при закритті
-  js/views/legal.js           `/privacy`, `/terms`; 0 запитів до Worker/D1
+  js/views/legal.js           `/privacy`, `/terms`, `/licenses` (панель вкладок); 0 запитів до Worker/D1
   js/views/not-found.js       сторінка 404 (невідомі маршрути й записи): лише DOM + textContent, noindex, 0 запитів до API
   js/template-vars.js         змінні `{{var|default}}`: пошук у коді, очищення значень, підстановка
   js/views/vars-panel.js      панель «Змінні підстановки»: живе оновлення коду, збереження в localStorage
@@ -153,7 +160,7 @@ public/
   js/offline.js               реєстрація SW після load, індикатор офлайну, очищення API-кешу після мутацій / виходу
   _headers                    CSP (+ worker-src / manifest-src), HSTS, Referrer/Permissions-Policy;
                               CSS/JS з `max-age=0, must-revalidate`, /sw.js з `no-cache`
-tests/                        567 тестів: відповідність формальній моделі (кожен рядок formal/spec-matrix.json проти реального коду й D1), єдиний домен opornyk.fyi (жодних згадок старого домену в репозиторії, маршрут лише на opornyk.fyi), листи-запрошення (одне https-посилання — кнопка, адреса чистим текстом, Mailtrap: вимкнено без токена, регіони global / eu і відмова на чужому, Bearer і JSON-тіло, екранування, 401 / 422 / 429, 500 / таймаут, повторна відправка: RBAC, 409, ліміти 429, аудит без PII), випадаючі списки (повторний клік згортає, один відкритий, вибір → change / dirty, клавіатура), сторінка 404 (шлях лише як текст, noindex, швидкі дії), регресії незалежного аудиту (ін’єкція в посиланнях Markdown, slug, кроки runbook, керівні символи, тригер аудиту, підсвітка, інструменти, заголовки API, палітра), «Довідники» (маршрут, sitemap, прекеш, таблиця прав проти RBAC), аварійний вхід (404 без секрету, робота без Google, однаковий 401, ліміт спроб із IPv6 /64, ліміт аудиту невдач, 30-хвилинна сесія, аудит, прихованість), RBAC-матриця, життєвий цикл записів по ролях, BOLA / BFLA / BOPLA, ізоляція чернеток від публічних API, IAM (Joiner / Mover / Leaver, останній super_admin, анонімізація), сесії й аудит, OIDC (state, nonce, aud), чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json; сам sw.js у симуляції Cache Storage: cache-first без жодного fetch(), паралельний прекеш по 6 файлів з ізоляцією помилок, видалення кешів попередньої версії), ліниве завантаження сторінок (захист від гонок при швидкому перемиканні, повтор після збою, кожен модуль публічної сторінки є в прекеші), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
+tests/                        574 тести: відповідність формальній моделі (кожен рядок formal/spec-matrix.json проти реального коду й D1), єдиний домен opornyk.fyi (жодних згадок старого домену в репозиторії, маршрут лише на opornyk.fyi), листи-запрошення (одне https-посилання — кнопка, адреса чистим текстом, Mailtrap: вимкнено без токена, регіони global / eu і відмова на чужому, Bearer і JSON-тіло, екранування, 401 / 422 / 429, 500 / таймаут, повторна відправка: RBAC, 409, ліміти 429, аудит без PII), випадаючі списки (повторний клік згортає, один відкритий, вибір → change / dirty, клавіатура), сторінка 404 (шлях лише як текст, noindex, швидкі дії), регресії незалежного аудиту (ін’єкція в посиланнях Markdown, slug, кроки runbook, керівні символи, тригер аудиту, підсвітка, інструменти, заголовки API, палітра), «Довідники» (маршрут, sitemap, прекеш, таблиця прав проти RBAC), аварійний вхід (404 без секрету, робота без Google, однаковий 401, ліміт спроб із IPv6 /64, ліміт аудиту невдач, 30-хвилинна сесія, аудит, прихованість), RBAC-матриця, життєвий цикл записів по ролях, BOLA / BFLA / BOPLA, ізоляція чернеток від публічних API, IAM (Joiner / Mover / Leaver, останній super_admin, анонімізація), сесії й аудит, OIDC (state, nonce, aud), чисті URL і редірект старих `#/…`, SEO-сторінки записів (екранування, JSON-LD, 404 + noindex, заголовки безпеки), sitemap/robots, /api/health без D1, скидання edge-кешу сторінок; правила кешування Service Worker (allow-list, private/no-store, адмінка, очищення після мутацій і виходу, синхронність прекешу з public/ і версії з package.json; сам sw.js у симуляції Cache Storage: cache-first без жодного fetch(), паралельний прекеш по 6 файлів з ізоляцією помилок, видалення кешів попередньої версії), ліниве завантаження сторінок (захист від гонок при швидкому перемиканні, повтор після збою, кожен модуль публічної сторінки є в прекеші), генератори systemd/nginx (інʼєкція директив), tar/rsync/find (екранування), декодер X.509 (валідні, прострочені, ланцюжки, пошкоджені й зловмисні PEM; фікстури в tests/fixtures/certs), API, HSTS, змінні підстановки й звіт інциденту, сид проти API-валідації, юридичні сторінки (`/privacy`, `/terms`, `/licenses`: вкладки, ліцензії проти package.json, офлайн), мультитеги (AND), адмінка, OAuth, bfcache-кнопка Google, захист квот і CSP, edge-кеш після змін, поповери, клієнтська логіка
 wrangler.jsonc                конфіг Worker'а, D1, assets, rate limits
 ```
 

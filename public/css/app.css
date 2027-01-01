@@ -132,6 +132,7 @@ main:focus { outline: none; }
 .legal-meta { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
 .legal-body { padding-top: 6px; }
 .legal-body h2:first-of-type { margin-top: 22px; }
+.legal-tabs .chip[aria-current="page"] { background: var(--bg-hover); color: var(--text); }
 
 .side-title { margin: 20px 8px 6px; font: 600 11px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
 .side-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }

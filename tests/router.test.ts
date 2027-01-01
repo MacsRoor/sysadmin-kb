@@ -18,6 +18,7 @@ describe('clean URL routes', () => {
     for (const id of TOOL_IDS) expect(matchRoute(`/tools/${id}`)).toEqual({ name: 'tools', params: [id] })
     expect(matchRoute('/privacy')).toEqual({ name: 'legal', params: ['privacy'] })
     expect(matchRoute('/terms')).toEqual({ name: 'legal', params: ['terms'] })
+    expect(matchRoute('/licenses')).toEqual({ name: 'legal', params: ['licenses'] })
     expect(matchRoute('/admin')).toEqual({ name: 'admin', params: [undefined, undefined, undefined] })
     expect(matchRoute('/admin/new')).toEqual({ name: 'admin', params: ['new', undefined, undefined] })
     for (const tab of ['users', 'audit', 'sessions']) expect(matchRoute(`/admin/${tab}`)).toEqual({ name: 'admin', params: [tab, undefined, undefined] })
@@ -98,7 +99,7 @@ describe('service worker and clean URLs', () => {
   const nav = (path: string) => classifyRequest({ method: 'GET', url: `${ORIGIN}${path}`, headers: {}, mode: 'navigate' }, ORIGIN)
 
   it('serves the offline shell for app pages only', () => {
-    for (const path of ['/', '/entry/tls-cert-check', '/tools/nginx', '/privacy', '/terms', '/admin']) expect(nav(path), path).toBe('navigate')
+    for (const path of ['/', '/entry/tls-cert-check', '/tools/nginx', '/privacy', '/terms', '/licenses', '/admin']) expect(nav(path), path).toBe('navigate')
     for (const path of ['/sitemap.xml', '/robots.txt', '/no-such-page', '/api/admin/entries', '/api/auth/me']) expect(nav(path), path).toBe('bypass')
   })
 

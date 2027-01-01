@@ -5,13 +5,18 @@
 Runbooks, cheat sheets and offline tools for sysadmins, built on Cloudflare Workers + D1. It ships with an
 invite-only RBAC CMS, an append-only audit log, and security rules proved in Lean 4.
 
-**v1.2.2** · live: **https://opornyk.fyi** · [![CI](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml)
+**v1.2.3** · live: **https://opornyk.fyi** · [![CI](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml)
 
-![Version](https://img.shields.io/badge/version-1.2.2-blue)
-![Tests](https://img.shields.io/badge/tests-567%20passing-brightgreen)
+![Version](https://img.shields.io/badge/version-1.2.3-blue)
+![Tests](https://img.shields.io/badge/tests-574%20passing-brightgreen)
 ![Formal verification](https://img.shields.io/badge/formal%20verification-Lean%204-7b3fe4)
 ![OPEX](https://img.shields.io/badge/OPEX-%240%2Fmo-success)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Runtime deps](https://img.shields.io/badge/runtime%20deps-2-informational)
+
+**Licensing:** code under [MIT](LICENSE) · knowledge-base content under CC BY-SA 4.0 · third-party attribution in
+[`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md) · live page: https://opornyk.fyi/licenses ·
+project snapshot for future maintainers: [`docs/HANDOFF.md`](docs/HANDOFF.md)
 
 ## Architecture & Security Boundaries
 
@@ -37,7 +42,7 @@ flowchart LR
   end
   MT["Mailtrap API<br/>region allow-list + quotas"]
   subgraph CI["GitHub Actions CI (no secrets, SHA-pinned)"]
-    VT["Vitest 567 · typecheck · npm audit"]
+    VT["Vitest 574 · typecheck · npm audit"]
     LN["Lean 4 proofs · axiom-audit<br/>spec-matrix.json diff"]
   end
   SPA --> SW --> HDR
@@ -125,7 +130,7 @@ npm run dev                         # wrangler dev → http://localhost:8787
 
 ```bash
 npm run typecheck                   # tsc --noEmit
-npm test                            # 567 Vitest tests, incl. formal conformance against a real local D1
+npm test                            # 574 Vitest tests, incl. formal conformance against a real local D1
 npm run coverage
 npx wrangler deploy --dry-run --outdir dist
 cd formal && lake build && lake exe export-spec | diff - spec-matrix.json   # Lean 4 proofs + matrix
@@ -184,3 +189,9 @@ For code, use `npx wrangler rollback <VERSION_ID>`.
 
 The full Ukrainian documentation covers the repository layout, CI, backup / restore checks, rollback notes and
 emergency access setup: [README.uk.md](README.uk.md).
+
+## License
+
+Source code: [MIT](LICENSE), © 2026-2027 MacsRoor. Knowledge-base texts:
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Third-party components and their licenses are listed in
+[`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md); the same summary is on the site at https://opornyk.fyi/licenses.

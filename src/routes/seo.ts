@@ -11,7 +11,7 @@ export const seoRoutes = new Hono<AppEnv>()
 export const TOOL_IDS = ['chmod', 'cidr', 'cron', 'systemd', 'nginx', 'commands', 'x509'] as const
 /** Last meaningful change of the static pages: tools (bump when a tool changes), guides and legal (= UPDATED in legal.js). */
 export const TOOLS_UPDATED = '2026-12-26'
-export const LEGAL_UPDATED = '2026-12-28'
+export const LEGAL_UPDATED = '2027-01-01'
 export const GUIDES_UPDATED = '2026-12-26'
 
 export const ROBOTS_CACHE = 'public, max-age=3600, s-maxage=86400'
@@ -53,6 +53,7 @@ export function sitemapUrls(entries: { slug: string; updatedAt: string }[]): Sit
     { path: '/guides', lastmod: GUIDES_UPDATED },
     { path: '/privacy', lastmod: LEGAL_UPDATED },
     { path: '/terms', lastmod: LEGAL_UPDATED },
+    { path: '/licenses', lastmod: LEGAL_UPDATED },
     ...entries.map((e) => ({ path: `/entry/${encodeURIComponent(e.slug)}`, lastmod: e.updatedAt })),
   ]
 }

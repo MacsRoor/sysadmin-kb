@@ -169,6 +169,19 @@ describe('sw.js fetch: cache-first shell', () => {
     expect(sw.fetchSpy).not.toHaveBeenCalled()
   })
 
+  it('offline page loads of /privacy, /terms and /licenses get the cached shell, and legal.js comes from the cache', async () => {
+    const sw = await loadWorker(async (req) => ok(keyOf(req) === '/' ? 'shell' : 'network'))
+    await dispatch(sw.listeners.install)
+    sw.fetchSpy.mockImplementation(async () => { throw new TypeError('offline') })
+    for (const path of ['/privacy', '/terms', '/licenses']) {
+      const { response } = await dispatch(sw.listeners.fetch, { request: pageLoad(path) })
+      expect(response!.status, path).toBe(200)
+      expect(await response!.text(), path).toBe('shell')
+    }
+    const { response } = await dispatch(sw.listeners.fetch, { request: request('/js/views/legal.js') })
+    expect(response!.status).toBe(200)
+  })
+
   it('a miss (CMS code) goes to the network once, is kept, and is cache-first afterwards', async () => {
     const sw = await installed()
     const first = await dispatch(sw.listeners.fetch, { request: request('/js/views/admin.js') })

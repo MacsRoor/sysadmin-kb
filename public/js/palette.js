@@ -16,7 +16,8 @@ const COMMANDS = [
   { title: 'Головна', hint: 'g h', href: '/', keys: 'home головна база' },
   { title: 'Довідники', hint: 'сторінка', href: '/guides', keys: 'довідники довідка допомога інструкція help guide docs ролі права runbook markdown' },
   { title: 'Політика конфіденційності', hint: 'сторінка', href: '/privacy', keys: 'privacy конфіденційність приватність cookie дані' },
-  { title: 'Умови використання', hint: 'сторінка', href: '/terms', keys: 'terms умови відповідальність ліцензія disclaimer' },
+  { title: 'Умови використання', hint: 'сторінка', href: '/terms', keys: 'terms умови відповідальність disclaimer' },
+  { title: 'Ліцензії', hint: 'сторінка', href: '/licenses', keys: 'licenses license ліцензія ліцензії mit cc by-sa open source відкритий код' },
 ]
 
 let dialog

@@ -152,7 +152,7 @@ public surface, but secrecy is not the control; the controls are:
 | Threat | Control (code) | Verification |
 |---|---|---|
 | A moved / hijacked action tag | Third-party actions pinned to full 40-char commit SHAs — `.github/workflows/ci.yml` | `uses:` lines; Dependabot proposes SHA bumps as PRs |
-| A vulnerable runtime dependency | Two runtime deps; `npm audit --omit=dev --audit-level=high`; weekly Dependabot — `.github/workflows/ci.yml`, `.github/dependabot.yml` | CI step *Production dependency audit* |
+| A vulnerable runtime dependency | Two runtime deps; `npm audit --omit=dev --audit-level=high`; monthly grouped Dependabot + grouped security updates — `.github/workflows/ci.yml`, `.github/dependabot.yml` | CI step *Production dependency audit* |
 | Secrets committed or exposed in CI | No secrets in CI, `contents: read`, `persist-credentials: false`; hygiene step rejects `.dev.vars`, `.wrangler/`, `backups/` — `.github/workflows/ci.yml` | CI step *Repository hygiene* |
 | The formal model drifting from the code | `lake exe export-spec` must equal `formal/spec-matrix.json`; axiom audit — `.github/workflows/ci.yml` | CI job *Lean 4 proofs and spec matrix*; `tests/formal-conformance.test.ts` |
 
@@ -163,5 +163,7 @@ public surface, but secrecy is not the control; the controls are:
   (block / anonymize) and the audit trail limit the impact; they do not prevent it.
 - The service worker keeps public content offline; an unpublished entry may stay visible on a device that cached it
   until its next online visit or the next release.
-- `npm audit` reports one *low* advisory for `hono` that concerns only its AWS Lambda adapter, which this Worker
-  does not use. The high-severity gate stays green; Dependabot tracks the upgrade.
+- Development-only tooling (`wrangler` / `miniflare` → `ws`) can carry advisories that never reach the deployed
+  Worker or the browser. The production gate (`npm audit --omit=dev --audit-level=high`) covers what ships;
+  Dependabot security updates for the rest arrive as one grouped PR. Since `v1.2.5` (`hono` 4.13.28) the production
+  audit reports no advisories.

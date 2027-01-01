@@ -42,7 +42,7 @@ single continuously deployed instance; there are no maintained older branches.
 | Caching | Private API areas always `no-store`; the service worker caches only allow-listed public GETs | `public/js/sw-policy.js`, `src/edge-cache.ts` |
 | Rate limiting | 120 req/min public, 60 req/min admin per IP, enforced before any D1 read | `wrangler.jsonc`, `src/middleware/auth.ts` |
 | Outbound mail | Mailtrap endpoint from a fixed region allow-list; quotas below the provider's free tier | `src/mail/mailtrap.ts`, `src/mail/throttle.ts` |
-| Supply chain | Two runtime dependencies (`hono`, `zod`); CI actions pinned to full commit SHAs; weekly Dependabot; `npm audit --omit=dev --audit-level=high` in CI | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
+| Supply chain | Two runtime dependencies (`hono`, `zod`); CI actions pinned to full commit SHAs; monthly grouped Dependabot with grouped security updates; `npm audit --omit=dev --audit-level=high` in CI | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
 | Formal model | Lean 4 proofs of RBAC, visibility, caching and audit invariants, compared with the real code on every `npm test` | `formal/`, `tests/formal-conformance.test.ts` |
 
 Threat-by-threat mapping to code and tests: [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md).

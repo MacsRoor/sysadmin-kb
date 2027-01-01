@@ -5,9 +5,9 @@
 Runbooks, cheat sheets and offline tools for sysadmins, built on Cloudflare Workers + D1. It ships with an
 invite-only RBAC CMS, an append-only audit log, and security rules proved in Lean 4.
 
-**v1.2.4** · live: **https://opornyk.fyi** · [![CI](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml)
+**v1.2.5** · live: **https://opornyk.fyi** · [![CI](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml)
 
-![Version](https://img.shields.io/badge/version-1.2.4-blue)
+![Version](https://img.shields.io/badge/version-1.2.5-blue)
 ![Tests](https://img.shields.io/badge/tests-584%20passing-brightgreen)
 ![Formal verification](https://img.shields.io/badge/formal%20verification-Lean%204-7b3fe4)
 ![OPEX](https://img.shields.io/badge/OPEX-%240%2Fmo-success)
@@ -82,7 +82,7 @@ static. Private API areas (`/api/admin/*`, `/api/auth/*`, `/api/users/*`, `/api/
 - **Supply chain.** There are two runtime dependencies (`hono`, `zod`) and no bundler.
   - CI actions are pinned to full commit SHAs, and CI runs `npm audit --omit=dev --audit-level=high` and has no
     secrets.
-  - [Dependabot](.github/dependabot.yml) checks npm and GitHub Actions weekly.
+  - [Dependabot](.github/dependabot.yml) checks npm and GitHub Actions monthly in grouped PRs (no major bumps); security fixes arrive as one grouped PR.
   - Releases are verified by SHA-256 of the served files against the git tag.
 
   See [`SECURITY.md`](SECURITY.md).

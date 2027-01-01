@@ -18,6 +18,11 @@ updates:
       dev-tooling:
         dependency-type: development
         update-types: [minor, patch]
+      # Security updates ignore the monthly schedule and the semver-major rule; this group bundles every
+      # security fix that arrives at once into one PR instead of one PR per vulnerable transitive package.
+      security-patches:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: /

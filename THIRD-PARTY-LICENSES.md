@@ -2,7 +2,7 @@
 
 Opornyk's own source code is licensed under the [MIT License](LICENSE). This file lists every third-party
 component the project uses, says where each one runs, and gives its license. Versions are the ones pinned in
-`package-lock.json` and `formal/lean-toolchain` at `v1.2.4`.
+`package-lock.json` and `formal/lean-toolchain` at `v1.2.5`.
 
 ## Runtime dependencies (bundled into the Cloudflare Worker)
 
@@ -11,7 +11,7 @@ These two packages are the project's only production dependencies (`dependencies
 
 | Package | Version | License | Used for |
 |---|---|---|---|
-| [Hono](https://github.com/honojs/hono) | 4.13.23 | MIT | HTTP routing and middleware in the Worker |
+| [Hono](https://github.com/honojs/hono) | 4.13.28 | MIT | HTTP routing and middleware in the Worker |
 | [Zod](https://github.com/colinhacks/zod) | 4.6.7 | MIT | Strict validation of API request bodies |
 
 ## Client (`public/`): zero third-party runtime JavaScript
@@ -38,9 +38,9 @@ the browser.
 | [Cloudflare Wrangler](https://github.com/cloudflare/workers-sdk) | 4.177.0 | MIT OR Apache-2.0 | Local dev (`workerd`), bundling, D1 migrations, deploy |
 | [@cloudflare/workers-types](https://github.com/cloudflare/workerd) | 5.20261225.1 | MIT OR Apache-2.0 | Worker runtime type definitions |
 | [TypeScript](https://github.com/microsoft/TypeScript) | 5.9.3 | Apache-2.0 | Type checking (`tsc --noEmit`) |
-| [Vitest](https://github.com/vitest-dev/vitest) | 3.2.7 | MIT | Unit, integration and conformance tests |
-| [@vitest/coverage-v8](https://github.com/vitest-dev/vitest) | 3.2.7 | MIT | Coverage reports |
-| [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | 22.20.7 | MIT | Node.js type definitions for tests |
+| [Vitest](https://github.com/vitest-dev/vitest) | 5.1.2 | MIT | Unit, integration and conformance tests |
+| [@vitest/coverage-v8](https://github.com/vitest-dev/vitest) | 5.1.2 | MIT | Coverage reports |
+| [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | 22.20.8 | MIT | Node.js type definitions for tests |
 | [Lean 4](https://github.com/leanprover/lean4) | v4.36.0 | Apache-2.0 | Formal specification and proofs in `formal/` (core library only: the Lake manifest lists no packages) |
 
 CI uses GitHub Actions (`actions/checkout`, `actions/setup-node` and `leanprover/lean-action`), pinned by commit

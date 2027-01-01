@@ -5,7 +5,7 @@
 Динамічна база знань для системних адміністраторів: шпаргалки, перевірені конфіги та інтерактивні
 runbook'и для інцидентів. Працює повністю на **Cloudflare Workers Free** + **D1**.
 
-**v1.2.4** · прод: https://opornyk.fyi · [![CI](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml)
+**v1.2.5** · прод: https://opornyk.fyi · [![CI](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MacsRoor/sysadmin-kb/actions/workflows/ci.yml)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -234,8 +234,8 @@ GitHub Actions (`.github/workflows/ci.yml`) перевіряє кожен push �
 прекешем `sw.js` і синхронністю версій) → `npx wrangler deploy --dry-run` → гігієна репозиторію (у git немає
 `.dev.vars`, `.wrangler/`, `backups/`, `legacy/`, а в `src/` і `public/js/` немає `console.log`).
 Сторонні actions закріплені за повним 40-символьним commit SHA (захист від переписаних тегів), окремий крок
-`npm audit --omit=dev --audit-level=high` перевіряє runtime-залежності, а Dependabot (`.github/dependabot.yml`) щотижня
-пропонує оновлення npm і GitHub Actions. Права лише `contents: read`, секретів немає, нові push у ту саму гілку чи PR скасовують старий прогін (окрім `main`).
+`npm audit --omit=dev --audit-level=high` перевіряє runtime-залежності, а Dependabot (`.github/dependabot.yml`) щомісяця
+пропонує згруповані оновлення npm і GitHub Actions (без мажорних версій), а security-фікси надходять одним згрупованим PR. Права лише `contents: read`, секретів немає, нові push у ту саму гілку чи PR скасовують старий прогін (окрім `main`).
 CI **нічого не деплоїть**: реліз на Cloudflare лишається ручним (розділ нижче).
 Паралельна джоба `formal` перевіряє Lean-доведення (`leanprover/lean-action` з axiom-audit) і що
 `lake exe export-spec` дає байт у байт `formal/spec-matrix.json`.

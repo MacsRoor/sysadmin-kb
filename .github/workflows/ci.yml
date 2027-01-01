@@ -12,6 +12,8 @@ on:
 permissions:
   contents: read
 
+# Third-party actions are pinned to full commit SHAs (tags can be moved); Dependabot (.github/dependabot.yml) bumps them.
+
 # One run per branch / PR: a newer push cancels the older run, except on main where every commit is checked.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -26,12 +28,12 @@ jobs:
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22' # wrangler / miniflare need >= 22.19
           cache: npm
@@ -43,6 +45,10 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # Runtime dependencies only (what ships in the Worker); dev tooling never reaches production.
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Typecheck
         run: npm run typecheck
@@ -78,12 +84,12 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Build and audit the Lean model
-        uses: leanprover/lean-action@v1
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1.8.0
         with:
           lake-package-directory: formal
           auto-config: false

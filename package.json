@@ -25,7 +25,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261225.1",
     "@types/node": "^22.5.0",
-    "@vitest/coverage-v8": "^3.2.7",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^5.6.0",
     "vitest": "^3.2.7",
     "wrangler": "^4.177.0"

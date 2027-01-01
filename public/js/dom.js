@@ -150,3 +150,12 @@ export function h(tag, attrs = {}, ...children) {
 
 /** A link to another site: new tab, no opener, no Referer. */
 export const externalLink = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text)
+
+/** First year of the project and the release year: a client clock set to the past never shows an older range. */
+export const COPYRIGHT_START_YEAR = 2026
+export const COPYRIGHT_MIN_YEAR = 2027
+/** `2026` in the start year (or a clock before it), `2026–2030` later (en dash). Mirrored by src/site.ts (a test keeps them equal). */
+export function formatCopyrightYears(currentYear, startYear = COPYRIGHT_START_YEAR) {
+  const year = Math.trunc(Number(currentYear))
+  return Number.isFinite(year) && year > startYear ? `${startYear}–${year}` : String(startYear)
+}

@@ -3,7 +3,7 @@ import { getEntry } from '../db/entries'
 import { withPageCache } from '../edge-cache'
 import { NO_STORE } from '../http'
 import { isValidSlug } from '../schemas'
-import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN } from '../site'
+import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, currentCopyrightYears } from '../site'
 import type { AppEnv, EntryDetail } from '../types'
 
 /**
@@ -76,9 +76,11 @@ export function entryHead(entry: EntryDetail | null): { title: string; descripti
 
 const TITLE_TAG = /<title>[^<]*<\/title>/
 const DESCRIPTION_TAG = /<meta name="description" content="[^"]*">/
+/** The footer year range in the shell (public/index.html): refreshed on every render, so SSR pages never lag a year. */
+const COPYRIGHT_YEARS = /<span id="copyright-years">[^<]*<\/span>/
 
 /** Puts the head tags into the shell. Function replacers: `$&`, `$'`… in a title stay literal text. */
-export function renderEntryPage(template: string, entry: EntryDetail | null): string {
+export function renderEntryPage(template: string, entry: EntryDetail | null, years = currentCopyrightYears()): string {
   if (!TITLE_TAG.test(template) || !DESCRIPTION_TAG.test(template) || !template.includes('</head>')) {
     throw new Error('index.html template is missing <title>, the description meta or </head>')
   }
@@ -87,6 +89,7 @@ export function renderEntryPage(template: string, entry: EntryDetail | null): st
     .replace(TITLE_TAG, () => `<title>${escapeHtml(head.title)}</title>`)
     .replace(DESCRIPTION_TAG, () => `<meta name="description" content="${escapeHtml(head.description)}">`)
     .replace('</head>', () => `  ${head.extra}\n</head>`)
+    .replace(COPYRIGHT_YEARS, () => `<span id="copyright-years">${escapeHtml(years)}</span>`)
 }
 
 async function loadTemplate(c: Context<AppEnv>): Promise<string> {

@@ -2,7 +2,7 @@
 
 Opornyk's own source code is licensed under the [MIT License](LICENSE). This file lists every third-party
 component the project uses, says where each one runs, and gives its license. Versions are the ones pinned in
-`package-lock.json` and `formal/lean-toolchain` at `v1.2.3`.
+`package-lock.json` and `formal/lean-toolchain` at `v1.2.4`.
 
 ## Runtime dependencies (bundled into the Cloudflare Worker)
 

@@ -4,7 +4,7 @@
 import { api } from './api.js'
 import { checkAuth } from './auth-state.js'
 import { installGoogleButtonReset } from './google-login.js'
-import { $, $$, copyText, esc, h, store, toast } from './dom.js'
+import { $, $$, COPYRIGHT_MIN_YEAR, copyText, esc, formatCopyrightYears, h, store, toast } from './dom.js'
 import { isModuleLoadError, lazyModule, lazyView } from './lazy.js'
 import { initPalette, openPalette } from './palette.js'
 import { renderHome } from './views/home.js'
@@ -285,6 +285,12 @@ function initShortcuts() {
   })
 }
 
+/** Footer «© 2026–<this year>»: text only; never older than the release year, even with a clock set to the past. */
+function initCopyright() {
+  const years = $('#copyright-years')
+  if (years) years.textContent = formatCopyrightYears(Math.max(COPYRIGHT_MIN_YEAR, new Date().getFullYear()))
+}
+
 function initCopyButtons() {
   document.addEventListener('click', async (event) => {
     const wrapButton = event.target.closest('[data-wrap]')
@@ -306,6 +312,7 @@ function initCopyButtons() {
 }
 
 initTheme()
+initCopyright()
 initOffline() // service worker + offline indicator (no-op where service workers are unavailable)
 initMenu()
 installGoogleButtonReset() // Back from Google restores a clickable button, not a stuck spinner

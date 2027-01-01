@@ -4,7 +4,7 @@ import app from '../src/index'
 import { API_CSP, HSTS, PAGE_CSP } from '../src/http'
 import { renderEntryPage } from '../src/routes/pages'
 import { LEGAL_UPDATED, escapeXml } from '../src/routes/seo'
-import { SITE_ORIGIN, VERSION, WORKER_PAGES } from '../src/site'
+import { SITE_ORIGIN, VERSION, WORKER_PAGES, currentCopyrightYears } from '../src/site'
 import type { Env } from '../src/types'
 import { OWNER, ownerHeaders, createTestEnv } from './helpers'
 
@@ -87,6 +87,7 @@ describe('Worker pages: /entry/:slug, /sitemap.xml, /robots.txt', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('Content-Type')).toMatch(/^text\/html/)
     const html = await res.text()
+    expect(html).toContain(`<span id="copyright-years">${currentCopyrightYears()}</span> Опорник`) // SSR footer range
     const api = (await (await app.request('/api/entries/tls-cert-check', {}, env)).json()) as { data: { title: string; summary: string } }
     expect(attr(html, /<title>([^<]*)<\/title>/)).toBe(`${api.data.title} — Опорник`)
     expect(attr(html, /<meta name="description" content="([^"]*)">/)).toBe(api.data.summary)

@@ -1,4 +1,4 @@
-# Handoff: the project state at `v1.2.3`
+# Handoff: the project state at `v1.2.4`
 
 A short technical snapshot for picking the code up again later. For *why* things are built this way, see
 [`docs/adr/`](adr/); for *what is defended and how*, see [`THREAT-MODEL.md`](THREAT-MODEL.md).
@@ -7,7 +7,7 @@ A short technical snapshot for picking the code up again later. For *why* things
 
 | | |
 |---|---|
-| Version | **`v1.2.3`** (git tag `v1.2.3`) |
+| Version | **`v1.2.4`** (git tag `v1.2.4`) |
 | Mode | **Maintenance / portfolio.** Feature-complete, no active development. Security fixes and dependency updates only (Dependabot opens the PRs). |
 | Live | https://opornyk.fyi (Cloudflare Workers Free + D1, custom domain only, `workers.dev` off) |
 | Repository | https://github.com/MacsRoor/sysadmin-kb (MIT code, CC BY-SA 4.0 content: see [`LICENSE`](../LICENSE) and [`THIRD-PARTY-LICENSES.md`](../THIRD-PARTY-LICENSES.md)) |
